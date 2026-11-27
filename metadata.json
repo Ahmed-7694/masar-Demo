@@ -1,0 +1,6 @@
+{
+  "name": "مسار المهني - المنظومة الوطنية للتوجيه والإرشاد المهني",
+  "description": "منصة وطنية متكاملة للتوجيه الأكاديمي والإرشاد المهني وتطوير الكفاءات واستكشاف سوق العمل",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
