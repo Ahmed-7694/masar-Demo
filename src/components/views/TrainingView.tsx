@@ -21,7 +21,14 @@ import {
 } from '../../types/platform';
 import { evaluateTrainingEligibility } from '../../utils/riasec';
 import { createOrgTrainingRequest, filterTrainingCatalog } from '../../utils/catalog';
+import {
+  getLocalizedOrgPackage,
+  getLocalizedOrgRequest,
+  getLocalizedProgram,
+  translateTerm,
+} from '../../data/enCatalog';
 import { usePreferences } from '../../context/PreferencesContext';
+import { AppLanguage } from '../../utils/preferences';
 
 interface TrainingViewProps {
   enrolledProgramIds: string[];
@@ -45,14 +52,20 @@ const CATEGORIES = [
 
 const STUDY_MODES = ['الكل', 'عن بُعد', 'حضوري', 'مدمج'];
 
-function formatWeeksAr(weeks: number): string {
+function formatWeeks(weeks: number, language: AppLanguage): string {
+  if (language === 'en') {
+    return weeks === 1 ? '1 Week' : `${weeks} Weeks`;
+  }
   if (weeks === 1) return 'أسبوع واحد';
   if (weeks === 2) return 'أسبوعان';
   if (weeks >= 3 && weeks <= 10) return `${weeks} أسابيع`;
   return `${weeks} أسبوعاً`;
 }
 
-function formatSeatsAr(seats: number): string {
+function formatSeats(seats: number, language: AppLanguage): string {
+  if (language === 'en') {
+    return seats === 1 ? '1 Seat' : `${seats} Seats`;
+  }
   if (seats === 1) return 'مقعد واحد';
   if (seats === 2) return 'مقعدان';
   if (seats >= 3 && seats <= 10) return `${seats} مقاعد`;
@@ -68,6 +81,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   onNavigate,
 }) => {
   const { t, language } = usePreferences();
+  const isEn = language === 'en';
   const [serviceTrack, setServiceTrack] = useState<ServiceTrackTab>('all');
   const [selectedCategory, setSelectedCategory] = useState('الكل');
   const [selectedMode, setSelectedMode] = useState('الكل');
@@ -84,7 +98,9 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
 
   // Individual Enrollment Modal state
   const [enrollingProgram, setEnrollingProgram] = useState<TrainingProgram | null>(null);
-  const [applicantName, setApplicantName] = useState('أحمد بن عبدالله القحطاني');
+  const [applicantNameOverride, setApplicantNameOverride] = useState<string | null>(null);
+  const applicantName =
+    applicantNameOverride ?? (isEn ? 'Ahmed Abdullah Al-Qahtani' : 'أحمد بن عبدالله القحطاني');
   const [applicantPhone, setApplicantPhone] = useState('0551234567');
   const [applicantEmail, setApplicantEmail] = useState('ahmed.q@masar.sa');
   const [formError, setFormError] = useState('');
@@ -103,13 +119,14 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
 
   const filteredPrograms = useMemo(
-    () => filterTrainingCatalog(TRAINING_PROGRAMS, selectedCategory, selectedMode, searchQuery),
-    [selectedCategory, selectedMode, searchQuery],
+    () =>
+      filterTrainingCatalog(TRAINING_PROGRAMS, selectedCategory, selectedMode, searchQuery, language),
+    [selectedCategory, selectedMode, searchQuery, language],
   );
 
   const handleCheckEligibility = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = evaluateTrainingEligibility(eligInput, TRAINING_PROGRAMS);
+    const res = evaluateTrainingEligibility(eligInput, TRAINING_PROGRAMS, language);
     setEligResult(res);
   };
 
@@ -121,13 +138,20 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       !applicantEmail.includes('@') ||
       applicantPhone.trim().length < 8
     ) {
-      setFormError('يرجى التحقق من إدخال الاسم الكامل، البريد الإلكتروني، ورقم الجوال بشكل صحيح.');
+      setFormError(
+        isEn
+          ? 'Please verify your full name, email address, and mobile number.'
+          : 'يرجى التحقق من إدخال الاسم الكامل، البريد الإلكتروني، ورقم الجوال بشكل صحيح.',
+      );
       return;
     }
     setFormError('');
     onEnrollProgram(enrollingProgram.id);
+    const localizedTitle = getLocalizedProgram(enrollingProgram, language).title;
     setConfirmMessage(
-      `تم تأكيد تسجيلك المبدئي في «${enrollingProgram.title}» وإضافته إلى لوحة المستفيد.`,
+      isEn
+        ? `Provisional enrollment in "${localizedTitle}" confirmed and added to your Beneficiary Portal.`
+        : `تم تأكيد تسجيلك المبدئي في «${localizedTitle}» وإضافته إلى لوحة المستفيد.`,
     );
     setEnrollingProgram(null);
   };
@@ -142,16 +166,20 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const handleSubmitOrgRequestForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOrgPkg) return;
-    const result = createOrgTrainingRequest({
-      organizationName: orgName,
-      contactName: orgContactName,
-      contactEmail: orgContactEmail,
-      packageId: selectedOrgPkg.id,
-      packageTitle: selectedOrgPkg.title,
-      traineesCount: orgTraineesCount,
-      preferredMode: orgPreferredMode,
-      notes: orgNotes,
-    });
+    const localizedPkg = getLocalizedOrgPackage(selectedOrgPkg, language);
+    const result = createOrgTrainingRequest(
+      {
+        organizationName: orgName,
+        contactName: orgContactName,
+        contactEmail: orgContactEmail,
+        packageId: selectedOrgPkg.id,
+        packageTitle: localizedPkg.title,
+        traineesCount: orgTraineesCount,
+        preferredMode: orgPreferredMode,
+        notes: orgNotes,
+      },
+      language,
+    );
 
     if (!result.ok) {
       setOrgFormError(result.error);
@@ -160,7 +188,9 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
 
     onSubmitOrgRequest(result.request);
     setConfirmMessage(
-      `تم استلام طلب التدريب المؤسسي لجهة «${result.request.organizationName}» (${result.request.traineesCount} متدرباً) بنجاح.`,
+      isEn
+        ? `Corporate training request for "${result.request.organizationName}" (${result.request.traineesCount} trainees) submitted successfully.`
+        : `تم استلام طلب التدريب المؤسسي لجهة «${result.request.organizationName}» (${result.request.traineesCount} متدرباً) بنجاح.`,
     );
     setOrgFormError('');
     setOrgName('');
@@ -202,7 +232,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <div className="flex items-center gap-3 text-sm card-elevated rounded-xl px-5 py-3">
             <Building2 className="w-5 h-5 text-[#d97706] dark:text-[#ffb77d]" />
             <span className="text-[#43474d] dark:text-[#a8bdd6]">
-              طلبات المؤسسات:{' '}
+              {isEn ? 'Org Requests:' : 'طلبات المؤسسات:'}{' '}
               <strong className="text-[#001428] dark:text-white tabular-nums">
                 {orgRequests.length}
               </strong>
@@ -227,12 +257,12 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               onClick={() => onNavigate('dashboard')}
               className="px-4 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-bold hover:bg-[#005049]"
             >
-              عرض في لوحة المستفيد
+              {isEn ? 'View in Beneficiary Portal' : 'عرض في لوحة المستفيد'}
             </button>
             <button
               type="button"
               onClick={() => setConfirmMessage(null)}
-              aria-label="إخفاء التنبيه"
+              aria-label={isEn ? 'Dismiss notice' : 'إخفاء التنبيه'}
               className="text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
             >
               <X className="w-4 h-4" />
@@ -246,23 +276,37 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-5">
           <div className="space-y-1">
             <h2 className="text-xl font-bold text-[#001428] dark:text-white">
-              مسارات الخدمة التدريبية: للأفراد والمؤسسات والجهات
+              {isEn
+                ? 'Training Service Tracks: Individuals vs. Organizations'
+                : 'مسارات الخدمة التدريبية: للأفراد والمؤسسات والجهات'}
             </h2>
             <p className="text-sm text-[#43474d] dark:text-[#a8bdd6]">
-              قارن بين خدمات التأهيل الفردية وبرامج التوطين والتدريب المخصصة للمنشآت والجهات، واختر المسار المناسب.
+              {isEn
+                ? 'Compare individual upskilling services with bespoke corporate localization and cohort training tracks.'
+                : 'قارن بين خدمات التأهيل الفردية وبرامج التوطين والتدريب المخصصة للمنشآت والجهات، واختر المسار المناسب.'}
             </p>
           </div>
 
           <div
             role="tablist"
-            aria-label="تصفية مسار الخدمات التدريبية"
+            aria-label={isEn ? 'Filter training service tracks' : 'تصفية مسار الخدمات التدريبية'}
             className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] shrink-0"
           >
             {(
               [
-                { id: 'all', label: 'الكل والمقارنة' },
-                { id: 'individuals', label: `برامج الأفراد (${TRAINING_PROGRAMS.length})` },
-                { id: 'organizations', label: `خدمات المؤسسات (${ORG_TRAINING_PACKAGES.length})` },
+                { id: 'all', label: isEn ? 'All & Compare' : 'الكل والمقارنة' },
+                {
+                  id: 'individuals',
+                  label: isEn
+                    ? `Individuals (${TRAINING_PROGRAMS.length})`
+                    : `برامج الأفراد (${TRAINING_PROGRAMS.length})`,
+                },
+                {
+                  id: 'organizations',
+                  label: isEn
+                    ? `Organizations (${ORG_TRAINING_PACKAGES.length})`
+                    : `خدمات المؤسسات (${ORG_TRAINING_PACKAGES.length})`,
+                },
               ] as { id: ServiceTrackTab; label: string }[]
             ).map((tab) => {
               const active = serviceTrack === tab.id;
@@ -293,25 +337,37 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <User className="w-5 h-5 text-[#0d9488] dark:text-[#2dd4bf]" />
                 <h3 className="text-base font-bold text-[#001428] dark:text-white">
-                  الخدمات التدريبية للأفراد
+                  {isEn ? 'Training Services for Individuals' : 'الخدمات التدريبية للأفراد'}
                 </h3>
               </div>
               <span className="text-xs font-bold text-[#006a61] dark:text-[#5eead4] tabular-nums">
-                دعم حتى 100%
+                {isEn ? 'Up to 100% Funded' : 'دعم حتى 100%'}
               </span>
             </div>
             <ul className="space-y-2 text-xs text-[#43474d] dark:text-[#a8bdd6]">
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-[#0d9488] dark:text-[#2dd4bf] shrink-0 mt-0.5" />
-                <span>معسكرات تقنية، شهادات احترافية، دبلومات تنفيذية، وتأهيل العسكريين.</span>
+                <span>
+                  {isEn
+                    ? 'Tech bootcamps, professional certifications, executive diplomas, and military transition tracks.'
+                    : 'معسكرات تقنية، شهادات احترافية، دبلومات تنفيذية، وتأهيل العسكريين.'}
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-[#0d9488] dark:text-[#2dd4bf] shrink-0 mt-0.5" />
-                <span>تسجيل فردي مباشر بناءً على فحص الأهلية ونتائج مقياس RIASEC.</span>
+                <span>
+                  {isEn
+                    ? 'Direct self-enrollment matched to eligibility rules and RIASEC scores.'
+                    : 'تسجيل فردي مباشر بناءً على فحص الأهلية ونتائج مقياس RIASEC.'}
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-[#0d9488] dark:text-[#2dd4bf] shrink-0 mt-0.5" />
-                <span>المدة: 8 إلى 24 أسبوعاً · مرونة (عن بُعد / حضوري / مدمج).</span>
+                <span>
+                  {isEn
+                    ? 'Duration: 8 to 24 weeks · Flexible Online / In-Person / Hybrid formats.'
+                    : 'المدة: 8 إلى 24 أسبوعاً · مرونة (عن بُعد / حضوري / مدمج).'}
+                </span>
               </li>
             </ul>
           </div>
@@ -321,25 +377,39 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               <div className="flex items-center gap-2.5">
                 <Building2 className="w-5 h-5 text-[#d97706] dark:text-[#ffb77d]" />
                 <h3 className="text-base font-bold text-[#001428] dark:text-white">
-                  الخدمات التدريبية للمؤسسات والجهات
+                  {isEn
+                    ? 'Training Services for Organizations & Entities'
+                    : 'الخدمات التدريبية للمؤسسات والجهات'}
                 </h3>
               </div>
               <span className="text-xs font-bold text-[#b45309] dark:text-[#ffb77d] tabular-nums">
-                دفعات من 5+ متدربين
+                {isEn ? 'Cohorts of 5+ Trainees' : 'دفعات من 5+ متدربين'}
               </span>
             </div>
             <ul className="space-y-2 text-xs text-[#43474d] dark:text-[#a8bdd6]">
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-[#d97706] dark:text-[#ffb77d] shrink-0 mt-0.5" />
-                <span>تصميم حقائب مخصصة لرفع كفاءة الفرق أو برامج التوطين المنتهي بالتوظيف.</span>
+                <span>
+                  {isEn
+                    ? 'Bespoke curriculum design for team upskilling or hire-train-deploy localization.'
+                    : 'تصميم حقائب مخصصة لرفع كفاءة الفرق أو برامج التوطين المنتهي بالتوظيف.'}
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-[#d97706] dark:text-[#ffb77d] shrink-0 mt-0.5" />
-                <span>قياس فجوة الجدارات القبلي والبعدي وتقارير إنجاز للجهة الداعمة.</span>
+                <span>
+                  {isEn
+                    ? 'Pre- and post-training competency gap diagnostics and employer impact reporting.'
+                    : 'قياس فجوة الجدارات القبلي والبعدي وتقارير إنجاز للجهة الداعمة.'}
+                </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="w-4 h-4 text-[#d97706] dark:text-[#ffb77d] shrink-0 mt-0.5" />
-                <span>تمويل مشترك ودعم استرداد رسوم الشهادات الدولية للموظفين.</span>
+                <span>
+                  {isEn
+                    ? 'Public co-funding and full exam reimbursement for international credentials.'
+                    : 'تمويل مشترك ودعم استرداد رسوم الشهادات الدولية للموظفين.'}
+                </span>
               </li>
             </ul>
           </div>
@@ -352,110 +422,133 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <div className="border-b border-[#dce4ee] dark:border-[#1e3550] pb-4 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
               <div className="text-xs font-bold text-[#b45309] dark:text-[#ffb77d]">
-                حلول التدريب والتوطين لقطاع الأعمال والجهات
+                {isEn
+                  ? 'Corporate Upskilling & Localization Solutions'
+                  : 'حلول التدريب والتوطين لقطاع الأعمال والجهات'}
               </div>
               <h2 className="text-2xl font-bold text-[#001428] dark:text-white mt-1">
-                باقات التدريب والتأهيل للمؤسسات والجهات
+                {isEn
+                  ? 'Organizational Training & Qualification Packages'
+                  : 'باقات التدريب والتأهيل للمؤسسات والجهات'}
               </h2>
             </div>
             <span className="text-xs text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
-              {ORG_TRAINING_PACKAGES.length} باقات مؤسسية جاهزة للتخصيص
+              {isEn
+                ? `${ORG_TRAINING_PACKAGES.length} customizable corporate suites`
+                : `${ORG_TRAINING_PACKAGES.length} باقات مؤسسية جاهزة للتخصيص`}
             </span>
           </div>
 
           <div className="mobile-snap-row lg:grid lg:grid-cols-3 lg:gap-6">
-            {ORG_TRAINING_PACKAGES.map((pkg) => (
-              <article
-                key={pkg.id}
-                className="mobile-snap-card card-elevated card-interactive rounded-2xl p-6 flex flex-col justify-between space-y-5"
-              >
-                <div className="space-y-4">
-                  <div className="space-y-1.5">
-                    <div className="text-xs font-semibold text-[#b45309] dark:text-[#ffb77d]">
-                      {pkg.category} · {pkg.deliveryMode}
-                    </div>
-                    <h3 className="text-lg font-bold text-[#001428] dark:text-white leading-snug">
-                      {pkg.title}
-                    </h3>
-                  </div>
-
-                  <p className="text-sm text-[#43474d] dark:text-[#a8bdd6] leading-relaxed">
-                    {pkg.summary}
-                  </p>
-
-                  <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee]/80 dark:border-[#1e3550] text-xs">
-                    <div>
-                      <div className="text-[#43474d] dark:text-[#a8bdd6]">المدة التنفيذية</div>
-                      <div className="font-bold text-[#001428] dark:text-white tabular-nums mt-0.5">
-                        {formatWeeksAr(pkg.durationWeeks)}
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-[#43474d] dark:text-[#a8bdd6]">الحد الأدنى للدفعة</div>
-                      <div className="font-bold text-[#006a61] dark:text-[#5eead4] tabular-nums mt-0.5">
-                        {pkg.minCohortSize}+ متدرباً
-                      </div>
-                    </div>
-                    <div className="col-span-2 pt-1.5 border-t border-[#dce4ee]/60 dark:border-[#1e3550]">
-                      <span className="font-semibold text-[#0f2942] dark:text-[#cbd5e1]">الدعم والتمويل: </span>
-                      <span className="text-[#43474d] dark:text-[#a8bdd6]">{pkg.fundingSupport}</span>
-                    </div>
-                  </div>
-
-                  <ul className="space-y-1.5 text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                    {pkg.deliverables.map((d) => (
-                      <li key={d} className="flex items-start gap-2">
-                        <Check className="w-3.5 h-3.5 text-[#0d9488] dark:text-[#2dd4bf] shrink-0 mt-0.5" />
-                        <span>{d}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleOpenOrgModal(pkg)}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-sm font-bold transition-colors"
+            {ORG_TRAINING_PACKAGES.map((rawPkg) => {
+              const pkg = getLocalizedOrgPackage(rawPkg, language);
+              return (
+                <article
+                  key={pkg.id}
+                  className="mobile-snap-card card-elevated card-interactive rounded-2xl p-6 flex flex-col justify-between space-y-5"
                 >
-                  طلب برنامج تدريبي للمؤسسة
-                </button>
-              </article>
-            ))}
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <div className="text-xs font-semibold text-[#b45309] dark:text-[#ffb77d]">
+                        {pkg.category} · {pkg.deliveryMode}
+                      </div>
+                      <h3 className="text-lg font-bold text-[#001428] dark:text-white leading-snug">
+                        {pkg.title}
+                      </h3>
+                    </div>
+
+                    <p className="text-sm text-[#43474d] dark:text-[#a8bdd6] leading-relaxed">
+                      {pkg.summary}
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee]/80 dark:border-[#1e3550] text-xs">
+                      <div>
+                        <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                          {isEn ? 'Duration' : 'المدة التنفيذية'}
+                        </div>
+                        <div className="font-bold text-[#001428] dark:text-white tabular-nums mt-0.5">
+                          {formatWeeks(pkg.durationWeeks, language)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                          {isEn ? 'Minimum Cohort' : 'الحد الأدنى للدفعة'}
+                        </div>
+                        <div className="font-bold text-[#006a61] dark:text-[#5eead4] tabular-nums mt-0.5">
+                          {isEn ? `${pkg.minCohortSize}+ Trainees` : `${pkg.minCohortSize}+ متدرباً`}
+                        </div>
+                      </div>
+                      <div className="col-span-2 pt-1.5 border-t border-[#dce4ee]/60 dark:border-[#1e3550]">
+                        <span className="font-semibold text-[#0f2942] dark:text-[#cbd5e1]">
+                          {isEn ? 'Funding Support: ' : 'الدعم والتمويل: '}
+                        </span>
+                        <span className="text-[#43474d] dark:text-[#a8bdd6]">{pkg.fundingSupport}</span>
+                      </div>
+                    </div>
+
+                    <ul className="space-y-1.5 text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                      {pkg.deliverables.map((d) => (
+                        <li key={d} className="flex items-start gap-2">
+                          <Check className="w-3.5 h-3.5 text-[#0d9488] dark:text-[#2dd4bf] shrink-0 mt-0.5" />
+                          <span>{d}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenOrgModal(rawPkg)}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-sm font-bold transition-colors"
+                  >
+                    {isEn ? 'Request Corporate Training' : 'طلب برنامج تدريبي للمؤسسة'}
+                  </button>
+                </article>
+              );
+            })}
           </div>
 
           {/* Submitted Organizational Training Requests Log */}
           <div className="card-elevated rounded-2xl p-6 space-y-4">
             <div className="flex items-center justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-3">
               <h3 className="text-base font-bold text-[#001428] dark:text-white">
-                طلبات التدريب المؤسسي المسجلة ({orgRequests.length})
+                {isEn
+                  ? `Submitted Corporate Requests (${orgRequests.length})`
+                  : `طلبات التدريب المؤسسي المسجلة (${orgRequests.length})`}
               </h3>
               <span className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                استجابة فورية من فريق الشراكات التدريبية
+                {isEn
+                  ? 'Rapid response from the Training Partnerships Desk'
+                  : 'استجابة فورية من فريق الشراكات التدريبية'}
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {orgRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-4 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] space-y-1.5 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#006a61] dark:text-[#5eead4]">{req.status}</span>
-                    <span className="text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
-                      {req.submittedAt}
-                    </span>
+              {orgRequests.map((rawReq) => {
+                const req = getLocalizedOrgRequest(rawReq, language);
+                return (
+                  <div
+                    key={req.id}
+                    className="p-4 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] space-y-1.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#006a61] dark:text-[#5eead4]">{req.status}</span>
+                      <span className="text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
+                        {req.submittedAt}
+                      </span>
+                    </div>
+                    <div className="text-sm font-bold text-[#001428] dark:text-white">
+                      {req.organizationName} ·{' '}
+                      {isEn ? `${req.traineesCount} Trainees` : `${req.traineesCount} متدرباً`}
+                    </div>
+                    <div className="text-[#0f2942] dark:text-[#cbd5e1] font-semibold">
+                      {req.packageTitle}
+                    </div>
+                    <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                      {isEn ? 'Coordinator:' : 'المنسق:'} {req.contactName} · {req.preferredMode}
+                    </div>
                   </div>
-                  <div className="text-sm font-bold text-[#001428] dark:text-white">
-                    {req.organizationName} · {req.traineesCount} متدرباً
-                  </div>
-                  <div className="text-[#0f2942] dark:text-[#cbd5e1] font-semibold">
-                    {req.packageTitle}
-                  </div>
-                  <div className="text-[#43474d] dark:text-[#a8bdd6]">
-                    المنسق: {req.contactName} · {req.preferredMode}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </section>
@@ -487,7 +580,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   htmlFor="elig-edu"
                   className="block text-xs font-semibold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  المؤهل العلمي الحالي
+                  {isEn ? 'Current Qualification' : 'المؤهل العلمي الحالي'}
                 </label>
                 <select
                   id="elig-edu"
@@ -500,10 +593,12 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   }
                   className="w-full h-12 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
                 >
-                  <option value="ثانوية">ثانوية عامة</option>
-                  <option value="دبلوم">دبلوم تقني</option>
-                  <option value="بكالوريوس">بكالوريوس</option>
-                  <option value="ماجستير">ماجستير فأعلى</option>
+                  <option value="ثانوية">{translateTerm('ثانوية عامة', language)}</option>
+                  <option value="دبلوم">{translateTerm('دبلوم تقني', language)}</option>
+                  <option value="بكالوريوس">{translateTerm('بكالوريوس', language)}</option>
+                  <option value="ماجستير">
+                    {isEn ? "Master's Degree+" : 'ماجستير فأعلى'}
+                  </option>
                 </select>
               </div>
 
@@ -512,7 +607,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   htmlFor="elig-status"
                   className="block text-xs font-semibold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  الحالة الوظيفية / الفئة
+                  {isEn ? 'Employment Status / Segment' : 'الحالة الوظيفية / الفئة'}
                 </label>
                 <select
                   id="elig-status"
@@ -525,10 +620,16 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   }
                   className="w-full h-12 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
                 >
-                  <option value="باحث عن عمل">باحث عن عمل</option>
-                  <option value="طالب">طالب جامعي أو ثانوي</option>
-                  <option value="على رأس العمل">موظف على رأس العمل</option>
-                  <option value="عسكري متقاعد / منسرح">عسكري متقاعد / منسرح</option>
+                  <option value="باحث عن عمل">{translateTerm('باحث عن عمل', language)}</option>
+                  <option value="طالب">
+                    {isEn ? 'High School or University Student' : 'طالب جامعي أو ثانوي'}
+                  </option>
+                  <option value="على رأس العمل">
+                    {isEn ? 'Employed Professional' : 'موظف على رأس العمل'}
+                  </option>
+                  <option value="عسكري متقاعد / منسرح">
+                    {translateTerm('عسكري متقاعد / منسرح', language)}
+                  </option>
                 </select>
               </div>
 
@@ -537,7 +638,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   htmlFor="elig-exp"
                   className="block text-xs font-semibold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  سنوات الخبرة
+                  {isEn ? 'Years of Exp.' : 'سنوات الخبرة'}
                 </label>
                 <input
                   id="elig-exp"
@@ -560,7 +661,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                   type="submit"
                   className="w-full h-12 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-sm font-bold transition-colors"
                 >
-                  {language === 'en' ? 'Check Eligibility Now' : 'تحقق من الأهلية الآن'}
+                  {isEn ? 'Check Eligibility Now' : 'تحقق من الأهلية الآن'}
                 </button>
               </div>
             </form>
@@ -569,10 +670,12 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               <div className="bg-[#f1f4f7] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                 <div className="lg:col-span-4 space-y-1">
                   <div className="text-xs font-semibold text-[#006a61] dark:text-[#5eead4]">
-                    نتيجة فحص الأهلية
+                    {isEn ? 'Eligibility Assessment Result' : 'نتيجة فحص الأهلية'}
                   </div>
                   <div className="text-2xl font-bold text-[#001428] dark:text-white tabular-nums">
-                    تغطية مالية {eligResult.supportCoveragePercent}%
+                    {isEn
+                      ? `${eligResult.supportCoveragePercent}% Financial Coverage`
+                      : `تغطية مالية ${eligResult.supportCoveragePercent}%`}
                   </div>
                   <div className="text-sm font-semibold text-[#d97706] dark:text-[#ffb77d]">
                     {eligResult.tierLabel}
@@ -589,9 +692,11 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                     </div>
                   ))}
                   <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] pt-1">
-                    عدد البرامج المتطابقة مع ملفك:{' '}
+                    {isEn ? 'Matched Programs for Your Profile:' : 'عدد البرامج المتطابقة مع ملفك:'}{' '}
                     <strong className="text-[#001428] dark:text-white tabular-nums">
-                      {eligResult.recommendedProgramIds.length} برامج موصى بها
+                      {isEn
+                        ? `${eligResult.recommendedProgramIds.length} recommended programs`
+                        : `${eligResult.recommendedProgramIds.length} برامج موصى بها`}
                     </strong>
                   </div>
                 </div>
@@ -615,7 +720,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                         : 'bg-white dark:bg-[#0b1b2e] text-[#0f2942] dark:text-[#cbd5e1] border border-[#dce4ee] dark:border-[#1e3550] hover:border-[#0d9488]'
                     }`}
                   >
-                    {cat}
+                    {translateTerm(cat, language)}
                   </button>
                 );
               })}
@@ -624,14 +729,18 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-3 border-t border-[#ebeef1] dark:border-[#1e3550]">
               <div className="md:col-span-8 relative">
                 <label htmlFor="training-search" className="sr-only">
-                  ابحث في البرامج التدريبية
+                  {isEn ? 'Search training programs' : 'ابحث في البرامج التدريبية'}
                 </label>
                 <input
                   id="training-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ابحث باسم البرنامج التدريبي، الجهة المقدمة، أو الشهادة..."
+                  placeholder={
+                    isEn
+                      ? 'Search by program title, provider, or credential...'
+                      : 'ابحث باسم البرنامج التدريبي، الجهة المقدمة، أو الشهادة...'
+                  }
                   className="w-full h-12 ps-4 pe-10 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae] focus:outline-none focus:border-[#0d9488]"
                 />
                 <Search className="w-4 h-4 text-[#43474d] dark:text-[#a8bdd6] absolute end-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -639,7 +748,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
 
               <div className="md:col-span-4">
                 <label htmlFor="study-mode" className="sr-only">
-                  نمط الدراسة
+                  {isEn ? 'Study Mode' : 'نمط الدراسة'}
                 </label>
                 <select
                   id="study-mode"
@@ -649,7 +758,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                 >
                   {STUDY_MODES.map((m) => (
                     <option key={m} value={m}>
-                      نمط الدراسة: {m}
+                      {isEn ? `Delivery Mode: ${translateTerm(m, 'en')}` : `نمط الدراسة: ${m}`}
                     </option>
                   ))}
                 </select>
@@ -661,7 +770,9 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           {filteredPrograms.length === 0 ? (
             <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl p-12 text-center space-y-4">
               <p className="text-lg font-bold text-[#001428] dark:text-white">
-                لا توجد برامج تدريبية مطابقة للتصفية الحالية
+                {isEn
+                  ? 'No training programs match your current filters'
+                  : 'لا توجد برامج تدريبية مطابقة للتصفية الحالية'}
               </p>
               <button
                 type="button"
@@ -672,16 +783,17 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                 }}
                 className="px-5 py-2.5 rounded-lg bg-[#0d9488] text-white text-sm font-bold"
               >
-                إظهار كافة البرامج
+                {isEn ? 'Reset All Filters' : 'إظهار كافة البرامج'}
               </button>
             </div>
           ) : (
             <div className="space-y-3">
               <div className="md:hidden text-xs font-medium text-[#43474d] dark:text-[#a8bdd6]">
-                اسحب أفقياً لاستعراض البرامج التدريبية
+                {isEn ? 'Swipe horizontally to browse programs' : 'اسحب أفقياً لاستعراض البرامج التدريبية'}
               </div>
               <div className="mobile-snap-row md:grid md:grid-cols-2 md:gap-6">
-                {filteredPrograms.map((prog) => {
+                {filteredPrograms.map((rawProg) => {
+                  const prog = getLocalizedProgram(rawProg, language);
                   const isEnrolled = enrolledProgramIds.includes(prog.id);
                   const isRecommended = eligResult?.recommendedProgramIds.includes(prog.id);
 
@@ -704,7 +816,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                           </div>
                           {isRecommended && (
                             <span className="text-xs font-bold text-[#006a61] dark:text-[#5eead4] shrink-0">
-                              موصى به لأهليتك
+                              {isEn ? 'Recommended Match' : 'موصى به لأهليتك'}
                             </span>
                           )}
                         </div>
@@ -712,15 +824,15 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                         <div className="grid grid-cols-3 gap-3 p-4 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee]/80 dark:border-[#1e3550] text-sm">
                           <div>
                             <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                              المدة التدريبية
+                              {isEn ? 'Duration' : 'المدة التدريبية'}
                             </div>
                             <div className="font-bold text-[#001428] dark:text-white tabular-nums mt-0.5">
-                              {formatWeeksAr(prog.durationWeeks)}
+                              {formatWeeks(prog.durationWeeks, language)}
                             </div>
                           </div>
                           <div>
                             <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                              تاريخ الانطلاق
+                              {isEn ? 'Start Date' : 'تاريخ الانطلاق'}
                             </div>
                             <div className="font-semibold text-[#181c1e] dark:text-[#e2e8f0] tabular-nums mt-0.5">
                               {prog.startDate}
@@ -728,17 +840,20 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                           </div>
                           <div>
                             <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                              المقاعد المتاحة
+                              {isEn ? 'Open Seats' : 'المقاعد المتاحة'}
                             </div>
                             <div className="font-bold text-[#b45309] dark:text-[#ffb77d] tabular-nums mt-0.5">
-                              {formatSeatsAr(Math.max(1, prog.seatsRemaining - (isEnrolled ? 1 : 0)))}
+                              {formatSeats(
+                                Math.max(1, prog.seatsRemaining - (isEnrolled ? 1 : 0)),
+                                language,
+                              )}
                             </div>
                           </div>
                         </div>
 
                         <div className="space-y-1.5">
                           <div className="text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]">
-                            مخرجات البرنامج:
+                            {isEn ? 'Program Outcomes:' : 'مخرجات البرنامج:'}
                           </div>
                           <ul className="space-y-1.5 text-sm text-[#43474d] dark:text-[#a8bdd6]">
                             {prog.outcomes.map((out) => (
@@ -758,18 +873,18 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                         {isEnrolled ? (
                           <div className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#059669]/15 dark:bg-[#059669]/25 text-[#006a61] dark:text-[#5eead4] text-sm font-bold">
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>تم التقديم والتسجيل</span>
+                            <span>{isEn ? 'Enrolled' : 'تم التقديم والتسجيل'}</span>
                           </div>
                         ) : (
                           <button
                             type="button"
                             onClick={() => {
                               setFormError('');
-                              setEnrollingProgram(prog);
+                              setEnrollingProgram(rawProg);
                             }}
                             className="px-6 py-2.5 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold transition-colors shadow-[0_3px_10px_rgba(217,119,6,0.25)]"
                           >
-                            سجّل الآن
+                            {isEn ? 'Enroll Now' : 'سجّل الآن'}
                           </button>
                         )}
                       </div>
@@ -786,23 +901,27 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       <section className="card-elevated rounded-2xl p-6 md:p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
         <div className="space-y-1.5">
           <div className="text-xs font-bold text-[#b45309] dark:text-[#ffb77d]">
-            تبويبات المصادر المعرفية المساندة
+            {isEn ? 'Supporting Knowledge Hub Tabs' : 'تبويبات المصادر المعرفية المساندة'}
           </div>
           <h2 className="text-xl font-bold text-[#001428] dark:text-white">
-            استكشف المنح، التعلم الذاتي، التدريب التقني، مكتبة الفيديو، ودراسات سوق العمل
+            {isEn
+              ? 'Explore Scholarships, Self-Learning, TVET Levels, Video Library & Labor Market Stats'
+              : 'استكشف المنح، التعلم الذاتي، التدريب التقني، مكتبة الفيديو، ودراسات سوق العمل'}
           </h2>
           <p className="text-sm text-[#43474d] dark:text-[#a8bdd6] max-w-[65ch]">
-            انتقل مباشرة إلى التبويب المناسب لمرحلتك في مركز المصادر المعرفية الموحد.
+            {isEn
+              ? 'Jump directly to the right tab inside the unified Knowledge Hub.'
+              : 'انتقل مباشرة إلى التبويب المناسب لمرحلتك في مركز المصادر المعرفية الموحد.'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
           {(
             [
-              { id: 'tvet', label: 'التدريب التقني والمستويات' },
-              { id: 'scholarships', label: 'المنح الدراسية' },
-              { id: 'self_learning', label: 'التعلم الذاتي' },
-              { id: 'video', label: 'مكتبة الفيديو' },
-              { id: 'labor_stats', label: 'إحصائيات سوق العمل' },
+              { id: 'tvet', label: isEn ? 'TVET & Qualification Levels' : 'التدريب التقني والمستويات' },
+              { id: 'scholarships', label: isEn ? 'Scholarships' : 'المنح الدراسية' },
+              { id: 'self_learning', label: isEn ? 'Self-Learning' : 'التعلم الذاتي' },
+              { id: 'video', label: isEn ? 'Video Library' : 'مكتبة الفيديو' },
+              { id: 'labor_stats', label: isEn ? 'Labor Market Stats' : 'إحصائيات سوق العمل' },
             ] as { id: KnowledgeResourceTab; label: string }[]
           ).map((tab) => (
             <button
@@ -818,295 +937,313 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       </section>
 
       {/* Individual Program Registration Modal */}
-      {enrollingProgram && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="enroll-modal-title"
-          className="fixed inset-0 z-50 bg-[#001428]/55 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl max-w-lg w-full p-6 md:p-8 space-y-5">
-            <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
-              <div>
-                <div className="text-xs font-semibold text-[#0d9488] dark:text-[#5eead4]">
-                  نموذج التسجيل الإلكتروني · {enrollingProgram.provider}
-                </div>
-                <h2
-                  id="enroll-modal-title"
-                  className="text-xl font-bold text-[#001428] dark:text-white mt-1"
-                >
-                  {enrollingProgram.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEnrollingProgram(null)}
-                aria-label="إغلاق نموذج التسجيل"
-                className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitEnrollment} className="space-y-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="enroll-name"
-                  className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                >
-                  الاسم الكامل للمستفيد
-                </label>
-                <input
-                  id="enroll-name"
-                  type="text"
-                  required
-                  value={applicantName}
-                  onChange={(e) => setApplicantName(e.target.value)}
-                  className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="enroll-phone"
-                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+      {enrollingProgram && (() => {
+        const locEnrolling = getLocalizedProgram(enrollingProgram, language);
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="enroll-modal-title"
+            className="fixed inset-0 z-50 bg-[#001428]/55 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl max-w-lg w-full p-6 md:p-8 space-y-5">
+              <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
+                <div>
+                  <div className="text-xs font-semibold text-[#0d9488] dark:text-[#5eead4]">
+                    {isEn ? 'Digital Enrollment Form' : 'نموذج التسجيل الإلكتروني'} ·{' '}
+                    {locEnrolling.provider}
+                  </div>
+                  <h2
+                    id="enroll-modal-title"
+                    className="text-xl font-bold text-[#001428] dark:text-white mt-1"
                   >
-                    رقم الجوال
-                  </label>
-                  <input
-                    id="enroll-phone"
-                    type="tel"
-                    required
-                    value={applicantPhone}
-                    onChange={(e) => setApplicantPhone(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] tabular-nums focus:outline-none focus:border-[#0d9488]"
-                  />
+                    {locEnrolling.title}
+                  </h2>
                 </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="enroll-email"
-                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                  >
-                    البريد الإلكتروني
-                  </label>
-                  <input
-                    id="enroll-email"
-                    type="email"
-                    required
-                    value={applicantEmail}
-                    onChange={(e) => setApplicantEmail(e.target.value)}
-                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                  />
-                </div>
-              </div>
-
-              {formError && (
-                <div
-                  role="alert"
-                  className="text-xs font-semibold text-[#ba1a1a] dark:text-[#ffb4ab] bg-[#ffdad6] dark:bg-[#93000a]/40 p-3 rounded-lg"
-                >
-                  {formError}
-                </div>
-              )}
-
-              <div className="bg-[#f7fafd] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-3.5 text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                حالة التمويل:{' '}
-                <strong className="text-[#006a61] dark:text-[#5eead4]">
-                  {enrollingProgram.fundingStatus}
-                </strong>{' '}
-                · موعد البدء: {enrollingProgram.startDate}
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setEnrollingProgram(null)}
-                  className="px-4 py-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
+                  aria-label={isEn ? 'Close enrollment form' : 'إغلاق نموذج التسجيل'}
+                  className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
                 >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold"
-                >
-                  تأكيد التسجيل في البرنامج
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleSubmitEnrollment} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="enroll-name"
+                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                  >
+                    {isEn ? 'Full Beneficiary Name' : 'الاسم الكامل للمستفيد'}
+                  </label>
+                  <input
+                    id="enroll-name"
+                    type="text"
+                    required
+                    value={applicantName}
+                    onChange={(e) => setApplicantNameOverride(e.target.value)}
+                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="enroll-phone"
+                      className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                    >
+                      {isEn ? 'Mobile Number' : 'رقم الجوال'}
+                    </label>
+                    <input
+                      id="enroll-phone"
+                      type="tel"
+                      required
+                      value={applicantPhone}
+                      onChange={(e) => setApplicantPhone(e.target.value)}
+                      className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] tabular-nums focus:outline-none focus:border-[#0d9488]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="enroll-email"
+                      className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                    >
+                      {isEn ? 'Email Address' : 'البريد الإلكتروني'}
+                    </label>
+                    <input
+                      id="enroll-email"
+                      type="email"
+                      required
+                      value={applicantEmail}
+                      onChange={(e) => setApplicantEmail(e.target.value)}
+                      className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                    />
+                  </div>
+                </div>
+
+                {formError && (
+                  <div
+                    role="alert"
+                    className="text-xs font-semibold text-[#ba1a1a] dark:text-[#ffb4ab] bg-[#ffdad6] dark:bg-[#93000a]/40 p-3 rounded-lg"
+                  >
+                    {formError}
+                  </div>
+                )}
+
+                <div className="bg-[#f7fafd] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-3.5 text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                  {isEn ? 'Funding Status:' : 'حالة التمويل:'}{' '}
+                  <strong className="text-[#006a61] dark:text-[#5eead4]">
+                    {locEnrolling.fundingStatus}
+                  </strong>{' '}
+                  · {isEn ? 'Starts:' : 'موعد البدء:'} {locEnrolling.startDate}
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setEnrollingProgram(null)}
+                    className="px-4 py-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
+                  >
+                    {isEn ? 'Cancel' : 'إلغاء'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold"
+                  >
+                    {isEn ? 'Confirm Enrollment' : 'تأكيد التسجيل في البرنامج'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Organizational Training Request Modal */}
-      {selectedOrgPkg && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="org-modal-title"
-          className="fixed inset-0 z-50 bg-[#001428]/55 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-5">
-            <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
-              <div>
-                <div className="text-xs font-semibold text-[#b45309] dark:text-[#ffb77d]">
-                  طلب تدريب وتأهيل للجهات · {selectedOrgPkg.category}
-                </div>
-                <h2
-                  id="org-modal-title"
-                  className="text-xl font-bold text-[#001428] dark:text-white mt-1"
-                >
-                  {selectedOrgPkg.title}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedOrgPkg(null)}
-                aria-label="إغلاق نموذج طلب التدريب المؤسسي"
-                className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitOrgRequestForm} className="space-y-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="org-req-name"
-                  className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                >
-                  اسم الجهة / الشركة
-                </label>
-                <input
-                  id="org-req-name"
-                  type="text"
-                  value={orgName}
-                  onChange={(e) => setOrgName(e.target.value)}
-                  placeholder="مثال: شركة الرواد للطاقة النظيفة"
-                  className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="org-req-contact"
-                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+      {selectedOrgPkg && (() => {
+        const locOrgPkg = getLocalizedOrgPackage(selectedOrgPkg, language);
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="org-modal-title"
+            className="fixed inset-0 z-50 bg-[#001428]/55 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-5">
+              <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
+                <div>
+                  <div className="text-xs font-semibold text-[#b45309] dark:text-[#ffb77d]">
+                    {isEn ? 'Corporate Training Request' : 'طلب تدريب وتأهيل للجهات'} ·{' '}
+                    {locOrgPkg.category}
+                  </div>
+                  <h2
+                    id="org-modal-title"
+                    className="text-xl font-bold text-[#001428] dark:text-white mt-1"
                   >
-                    اسم منسق التدريب
-                  </label>
-                  <input
-                    id="org-req-contact"
-                    type="text"
-                    value={orgContactName}
-                    onChange={(e) => setOrgContactName(e.target.value)}
-                    placeholder="مثال: أ. خالد السبيعي"
-                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                  />
+                    {locOrgPkg.title}
+                  </h2>
                 </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="org-req-email"
-                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                  >
-                    البريد الإلكتروني المؤسسي
-                  </label>
-                  <input
-                    id="org-req-email"
-                    type="email"
-                    value={orgContactEmail}
-                    onChange={(e) => setOrgContactEmail(e.target.value)}
-                    placeholder="training@company.sa"
-                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="org-req-count"
-                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                  >
-                    عدد المتدربين المرشحين
-                  </label>
-                  <input
-                    id="org-req-count"
-                    type="number"
-                    min={5}
-                    max={500}
-                    value={orgTraineesCount}
-                    onChange={(e) => setOrgTraineesCount(Number(e.target.value) || 0)}
-                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] tabular-nums focus:outline-none focus:border-[#0d9488]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="org-req-mode"
-                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                  >
-                    نمط التنفيذ المفضل
-                  </label>
-                  <select
-                    id="org-req-mode"
-                    value={orgPreferredMode}
-                    onChange={(e) =>
-                      setOrgPreferredMode(e.target.value as OrgTrainingRequest['preferredMode'])
-                    }
-                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                  >
-                    <option value="مدمج تفاعلي">مدمج تفاعلي</option>
-                    <option value="حضوري في مقر الجهة">حضوري في مقر الجهة</option>
-                    <option value="عن بُعد مباشر">عن بُعد مباشر</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="org-req-notes"
-                  className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                >
-                  متطلبات التخصيص والأهداف التدريبية
-                </label>
-                <textarea
-                  id="org-req-notes"
-                  rows={2}
-                  value={orgNotes}
-                  onChange={(e) => setOrgNotes(e.target.value)}
-                  placeholder="اذكر التخصصات المستهدفة أو الشهادات المطلوبة..."
-                  className="w-full p-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                />
-              </div>
-
-              {orgFormError && (
-                <div
-                  role="alert"
-                  className="text-xs font-semibold text-[#ba1a1a] dark:text-[#ffb4ab] bg-[#ffdad6] dark:bg-[#93000a]/40 p-3 rounded-lg"
-                >
-                  {orgFormError}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setSelectedOrgPkg(null)}
-                  className="px-4 py-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
+                  aria-label={isEn ? 'Close corporate request form' : 'إغلاق نموذج طلب التدريب المؤسسي'}
+                  className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
                 >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-sm font-bold"
-                >
-                  إرسال طلب التدريب المؤسسي
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleSubmitOrgRequestForm} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="org-req-name"
+                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                  >
+                    {isEn ? 'Organization / Company Name' : 'اسم الجهة / الشركة'}
+                  </label>
+                  <input
+                    id="org-req-name"
+                    type="text"
+                    value={orgName}
+                    onChange={(e) => setOrgName(e.target.value)}
+                    placeholder={
+                      isEn ? 'e.g. Clean Energy Partners Corp.' : 'مثال: شركة الرواد للطاقة النظيفة'
+                    }
+                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="org-req-contact"
+                      className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                    >
+                      {isEn ? 'Training Coordinator Name' : 'اسم منسق التدريب'}
+                    </label>
+                    <input
+                      id="org-req-contact"
+                      type="text"
+                      value={orgContactName}
+                      onChange={(e) => setOrgContactName(e.target.value)}
+                      placeholder={isEn ? 'e.g. Khalid Al-Subaie' : 'مثال: أ. خالد السبيعي'}
+                      className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="org-req-email"
+                      className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                    >
+                      {isEn ? 'Corporate Email' : 'البريد الإلكتروني المؤسسي'}
+                    </label>
+                    <input
+                      id="org-req-email"
+                      type="email"
+                      value={orgContactEmail}
+                      onChange={(e) => setOrgContactEmail(e.target.value)}
+                      placeholder="training@company.sa"
+                      className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="org-req-count"
+                      className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                    >
+                      {isEn ? 'Nominated Trainees Count' : 'عدد المتدربين المرشحين'}
+                    </label>
+                    <input
+                      id="org-req-count"
+                      type="number"
+                      min={5}
+                      max={500}
+                      value={orgTraineesCount}
+                      onChange={(e) => setOrgTraineesCount(Number(e.target.value) || 0)}
+                      className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] tabular-nums focus:outline-none focus:border-[#0d9488]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="org-req-mode"
+                      className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                    >
+                      {isEn ? 'Preferred Delivery Mode' : 'نمط التنفيذ المفضل'}
+                    </label>
+                    <select
+                      id="org-req-mode"
+                      value={orgPreferredMode}
+                      onChange={(e) =>
+                        setOrgPreferredMode(e.target.value as OrgTrainingRequest['preferredMode'])
+                      }
+                      className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                    >
+                      <option value="مدمج تفاعلي">{translateTerm('مدمج تفاعلي', language)}</option>
+                      <option value="حضوري في مقر الجهة">
+                        {translateTerm('حضوري في مقر الجهة', language)}
+                      </option>
+                      <option value="عن بُعد مباشر">{translateTerm('عن بُعد مباشر', language)}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="org-req-notes"
+                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                  >
+                    {isEn
+                      ? 'Customization Requirements & Objectives'
+                      : 'متطلبات التخصيص والأهداف التدريبية'}
+                  </label>
+                  <textarea
+                    id="org-req-notes"
+                    rows={2}
+                    value={orgNotes}
+                    onChange={(e) => setOrgNotes(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Specify target competencies, roles, or certifications...'
+                        : 'اذكر التخصصات المستهدفة أو الشهادات المطلوبة...'
+                    }
+                    className="w-full p-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                  />
+                </div>
+
+                {orgFormError && (
+                  <div
+                    role="alert"
+                    className="text-xs font-semibold text-[#ba1a1a] dark:text-[#ffb4ab] bg-[#ffdad6] dark:bg-[#93000a]/40 p-3 rounded-lg"
+                  >
+                    {orgFormError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedOrgPkg(null)}
+                    className="px-4 py-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
+                  >
+                    {isEn ? 'Cancel' : 'إلغاء'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-sm font-bold"
+                  >
+                    {isEn ? 'Submit Corporate Request' : 'إرسال طلب التدريب المؤسسي'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

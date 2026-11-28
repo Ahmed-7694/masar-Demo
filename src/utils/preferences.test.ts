@@ -23,7 +23,6 @@ test('normalizeLanguage and normalizeTheme safely default invalid values', () =>
 });
 
 test('isSecondaryPortalView identifies dropdown portals vs primary views', () => {
-  assert.equal(isSecondaryPortalView('resources'), true);
   assert.equal(isSecondaryPortalView('parents'), true);
   assert.equal(isSecondaryPortalView('counselors'), true);
   assert.equal(isSecondaryPortalView('partners'), true);
@@ -32,5 +31,6 @@ test('isSecondaryPortalView identifies dropdown portals vs primary views', () =>
   assert.equal(isSecondaryPortalView('careers'), false);
   assert.equal(isSecondaryPortalView('assessments'), false);
   assert.equal(isSecondaryPortalView('training'), false);
+  assert.equal(isSecondaryPortalView('resources'), false);
   assert.equal(isSecondaryPortalView('dashboard'), false);
 });

@@ -9,18 +9,17 @@ interface NavbarProps {
   onNavigate: (view: AppView) => void;
 }
 
-const PRIMARY_NAV_VIEWS: AppView[] = ['landing', 'assessments', 'careers', 'training'];
+const PRIMARY_NAV_VIEWS: AppView[] = ['landing', 'assessments', 'careers', 'training', 'resources'];
 
-const ALL_MOBILE_VIEWS: AppView[] = [
+const PRIMARY_MOBILE_VIEWS: AppView[] = [
   'landing',
   'assessments',
   'careers',
   'training',
   'resources',
-  'parents',
-  'counselors',
-  'partners',
 ];
+
+const PORTAL_MOBILE_VIEWS: AppView[] = ['parents', 'counselors', 'partners'];
 
 export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
   const { language, theme, t, toggleLanguage, toggleTheme } = usePreferences();
@@ -59,7 +58,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0b1b2e]/95 backdrop-blur-md border-b border-[#dce4ee] dark:border-[#1e3550] shadow-[0_1px_4px_rgba(15,41,66,0.04)] transition-colors duration-200">
-      <div className="max-w-[1360px] mx-auto px-4 md:px-10 h-[72px] flex items-center justify-between gap-4 lg:gap-8">
+      <div className="max-w-[1360px] mx-auto px-4 md:px-10 h-[72px] flex items-center justify-between gap-3 xl:gap-6">
         {/* Zone 1: Brand wordmark */}
         <button
           type="button"
@@ -81,8 +80,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
           <span>{t.brand}</span>
         </button>
 
-        {/* Zone 2: Compact primary links + dropdown for secondary portals */}
-        <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Main Navigation'} className="hidden lg:flex items-center gap-6">
+        {/* Zone 2: Primary navigation + Role Portals dropdown */}
+        <nav aria-label={language === 'ar' ? 'التنقل الرئيسي' : 'Main Navigation'} className="hidden lg:flex items-center gap-4 xl:gap-6">
           {PRIMARY_NAV_VIEWS.map((viewId) => {
             const active = currentView === viewId;
             return (
@@ -248,7 +247,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
             </button>
           </div>
 
-          {ALL_MOBILE_VIEWS.map((viewId) => {
+          {PRIMARY_MOBILE_VIEWS.map((viewId) => {
             const active = currentView === viewId;
             return (
               <button
@@ -266,6 +265,30 @@ export const Navbar: React.FC<NavbarProps> = ({ currentView, onNavigate }) => {
               </button>
             );
           })}
+
+          <div className="pt-2 mt-2 border-t border-[#ebeef1] dark:border-[#1e3550] space-y-1">
+            <div className="px-4 py-1 text-[11px] font-bold text-[#43474d] dark:text-[#a8bdd6]">
+              {t.morePortals}
+            </div>
+            {PORTAL_MOBILE_VIEWS.map((viewId) => {
+              const active = currentView === viewId;
+              return (
+                <button
+                  key={viewId}
+                  type="button"
+                  onClick={() => handleNav(viewId)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`w-full text-start px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+                    active
+                      ? 'bg-[#0f2942] dark:bg-[#0d9488] text-white font-semibold'
+                      : 'text-[#181c1e] dark:text-[#e2e8f0] hover:bg-[#f1f4f7] dark:hover:bg-[#10243b]'
+                  }`}
+                >
+                  {t.nav[viewId]}
+                </button>
+              );
+            })}
+          </div>
           <button
             type="button"
             onClick={() => handleNav('dashboard')}

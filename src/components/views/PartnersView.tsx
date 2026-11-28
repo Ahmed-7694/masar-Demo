@@ -13,6 +13,12 @@ import {
   createPartnerOpportunityRecord,
   filterPartnerOpportunities,
 } from '../../utils/portals';
+import {
+  getLocalizedCandidate,
+  getLocalizedOpportunity,
+  getLocalizedRegistration,
+  translateTerm,
+} from '../../data/enCatalog';
 import { RolePortalSwitcher } from '../RolePortalSwitcher';
 
 interface PartnersViewProps {
@@ -40,18 +46,27 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
   onNavigate,
 }) => {
   const { language } = usePreferences();
+  const isEn = language === 'en';
   const [activeTab, setActiveTab] = useState<PartnerTab>('opportunities');
   const [registryFilter, setRegistryFilter] = useState<RegistryCategory>('all');
   const [minReadiness, setMinReadiness] = useState(80);
 
   // Opportunity / Training Program / Funding Initiative Form State
   const [oppTitle, setOppTitle] = useState('');
-  const [oppOrg, setOppOrg] = useState('شركة التقنية المتقدمة المحدودة');
+  const [oppOrgOverride, setOppOrgOverride] = useState<string | null>(null);
+  const oppOrg =
+    oppOrgOverride ?? (isEn ? 'Advanced Tech Solutions Co.' : 'شركة التقنية المتقدمة المحدودة');
   const [oppSector, setOppSector] = useState('التقنية والذكاء الاصطناعي');
   const [oppType, setOppType] = useState<PartnerOpportunityType>('برنامج تدريبي');
   const [oppCity, setOppCity] = useState('الرياض');
-  const [oppSalary, setOppSalary] = useState('ممول 100% · شهادة معتمدة');
-  const [oppSkills, setOppSkills] = useState('تحليل البيانات، Python، إدارة المشاريع');
+  const [oppSalaryOverride, setOppSalaryOverride] = useState<string | null>(null);
+  const oppSalary =
+    oppSalaryOverride ??
+    (isEn ? '100% Funded · Accredited Credential' : 'ممول 100% · شهادة معتمدة');
+  const [oppSkillsOverride, setOppSkillsOverride] = useState<string | null>(null);
+  const oppSkills =
+    oppSkillsOverride ??
+    (isEn ? 'Data Analytics, Python, Project Management' : 'تحليل البيانات، Python، إدارة المشاريع');
   const [oppError, setOppError] = useState<string | null>(null);
   const [oppFeedback, setOppFeedback] = useState<string | null>(null);
 
@@ -80,15 +95,18 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
 
   const handleOppSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = createPartnerOpportunityRecord({
-      title: oppTitle,
-      organization: oppOrg,
-      sector: oppSector,
-      type: oppType,
-      city: oppCity,
-      salaryRange: oppSalary,
-      skillsRaw: oppSkills,
-    });
+    const res = createPartnerOpportunityRecord(
+      {
+        title: oppTitle,
+        organization: oppOrg,
+        sector: oppSector,
+        type: oppType,
+        city: oppCity,
+        salaryRange: oppSalary,
+        skillsRaw: oppSkills,
+      },
+      language,
+    );
 
     if (res.ok === false) {
       setOppError(res.error);
@@ -106,10 +124,11 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
       skills: res.value.skills,
     });
     setOppError(null);
+    const displayType = translateTerm(res.value.type, language);
     setOppFeedback(
-      language === 'en'
-        ? `Published "${res.value.title}" (${res.value.type}) to the shared opportunities feed.`
-        : `تم اعتماد ونشر «${res.value.title}» (${res.value.type}) في السجل المشترك بنجاح.`,
+      isEn
+        ? `Published "${res.value.title}" (${displayType}) to the shared opportunities feed.`
+        : `تم اعتماد ونشر «${res.value.title}» (${displayType}) في السجل المشترك بنجاح.`,
     );
     setOppTitle('');
   };
@@ -125,7 +144,9 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
       email: regEmail.trim(),
     });
     setRegSuccess(
-      `تم تسجيل طلب الشراكة المؤسسية لـ «${regOrgName.trim()}» واعتماده في قائمة الشركاء.`,
+      isEn
+        ? `Corporate partnership request for "${regOrgName.trim()}" has been registered and approved in the partners directory.`
+        : `تم تسجيل طلب الشراكة المؤسسية لـ «${regOrgName.trim()}» واعتماده في قائمة الشركاء.`,
     );
     setRegOrgName('');
     setRegCr('');
@@ -140,17 +161,17 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[#dce4ee] dark:border-[#1e3550] pb-7">
         <div className="space-y-2">
           <div className="text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
-            {language === 'en'
+            {isEn
               ? 'Employers, Training Providers & Funding Entities Portal (B2B)'
               : 'بوابة أرباب العمل والجهات التدريبية والتمويلية'}
           </div>
           <h1 className="text-3xl md:text-4xl font-bold text-[#001428] dark:text-white leading-tight">
-            {language === 'en'
+            {isEn
               ? 'Partners, Training & Funding Hub'
               : 'منصة الشركاء والفرص والبرامج التمويلية'}
           </h1>
           <p className="text-base text-[#43474d] dark:text-[#a8bdd6] max-w-[65ch]">
-            {language === 'en'
+            {isEn
               ? 'Publish new training programs, job roles, or funding initiatives live to the shared platform state and explore verified candidates.'
               : 'أضف برامج تدريبية، فرص توظيف مباشر، أو مبادرات دعم وتمويل لتظهر فورياً في السجل المشترك وبوابة المستفيد، وتابع مؤشرات الأداء.'}
           </p>
@@ -159,7 +180,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
         {/* 3-Tab Switcher */}
         <div
           role="tablist"
-          aria-label="أقسام بوابة الشركاء"
+          aria-label={isEn ? 'Partners portal sections' : 'أقسام بوابة الشركاء'}
           className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-xl bg-[#eef2f6] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] shrink-0"
         >
           <button
@@ -173,7 +194,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                 : 'text-[#0f2942] dark:text-[#cbd5e1] hover:bg-white dark:hover:bg-[#17304d]'
             }`}
           >
-            {language === 'en'
+            {isEn
               ? `Programs, Jobs & Funding (${opportunities.length})`
               : `الفرص والبرامج والتمويل (${opportunities.length})`}
           </button>
@@ -188,9 +209,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                 : 'text-[#0f2942] dark:text-[#cbd5e1] hover:bg-white dark:hover:bg-[#17304d]'
             }`}
           >
-            {language === 'en'
-              ? `Talent Pool (${candidates.length})`
-              : `دليل الكفاءات المرشحة (${candidates.length})`}
+            {isEn ? `Talent Pool (${candidates.length})` : `دليل الكفاءات المرشحة (${candidates.length})`}
           </button>
           <button
             type="button"
@@ -203,7 +222,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                 : 'text-[#0f2942] dark:text-[#cbd5e1] hover:bg-white dark:hover:bg-[#17304d]'
             }`}
           >
-            {language === 'en' ? 'Partner Onboarding' : 'تسجيل شراكة مؤسسية'}
+            {isEn ? 'Partner Onboarding' : 'تسجيل شراكة مؤسسية'}
           </button>
         </div>
       </div>
@@ -212,46 +231,50 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="card-elevated rounded-2xl p-6">
           <div className="text-xs font-medium text-[#43474d] dark:text-[#a8bdd6]">
-            إجمالي الفرص والبرامج النشطة
+            {isEn ? 'Total Active Programs & Roles' : 'إجمالي الفرص والبرامج النشطة'}
           </div>
           <div className="text-2xl font-bold text-[#001428] dark:text-white tabular-nums mt-1.5">
             {metrics.totalOpportunities}
           </div>
           <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] tabular-nums mt-1">
-            {metrics.jobsCount} توظيف · {metrics.trainingCount} تدريب · {metrics.fundingCount} تمويل
+            {isEn
+              ? `${metrics.jobsCount} Jobs · ${metrics.trainingCount} Training · ${metrics.fundingCount} Grants`
+              : `${metrics.jobsCount} توظيف · ${metrics.trainingCount} تدريب · ${metrics.fundingCount} تمويل`}
           </div>
         </div>
         <div className="card-elevated rounded-2xl p-6">
           <div className="text-xs font-medium text-[#43474d] dark:text-[#a8bdd6]">
-            الكفاءات الجاهزة للاستقطاب
+            {isEn ? 'Job-Ready Qualified Talent' : 'الكفاءات الجاهزة للاستقطاب'}
           </div>
           <div className="text-2xl font-bold text-[#006a61] dark:text-[#5eead4] tabular-nums mt-1.5">
-            {metrics.readyCandidatesCount} مرشحين نوعيين
+            {isEn
+              ? `${metrics.readyCandidatesCount} Verified Candidates`
+              : `${metrics.readyCandidatesCount} مرشحين نوعيين`}
           </div>
           <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] mt-1">
-            مؤهلون وفق مقاييس RIASEC
+            {isEn ? 'Qualified via RIASEC assessments' : 'مؤهلون وفق مقاييس RIASEC'}
           </div>
         </div>
         <div className="card-elevated rounded-2xl p-6">
           <div className="text-xs font-medium text-[#43474d] dark:text-[#a8bdd6]">
-            الدعوات المرسلة للمقابلات
+            {isEn ? 'Interview Invitations Sent' : 'الدعوات المرسلة للمقابلات'}
           </div>
           <div className="text-2xl font-bold text-[#b45309] dark:text-[#ffb77d] tabular-nums mt-1.5">
             {metrics.invitedCandidatesCount}
           </div>
           <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] mt-1">
-            مقابلات نشطة مع الشركاء
+            {isEn ? 'Active interviews with partners' : 'مقابلات نشطة مع الشركاء'}
           </div>
         </div>
         <div className="card-elevated rounded-2xl p-6">
           <div className="text-xs font-medium text-[#43474d] dark:text-[#a8bdd6]">
-            الجهات الشريكة المسجلة
+            {isEn ? 'Registered Partner Entities' : 'الجهات الشريكة المسجلة'}
           </div>
           <div className="text-2xl font-bold text-[#001428] dark:text-white tabular-nums mt-1.5">
-            {metrics.partnerOrgsCount} جهة
+            {isEn ? `${metrics.partnerOrgsCount} Entities` : `${metrics.partnerOrgsCount} جهة`}
           </div>
           <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] mt-1">
-            توظيف وتدريب وتمويل وطني
+            {isEn ? 'National hiring, training & funding' : 'توظيف وتدريب وتمويل وطني'}
           </div>
         </div>
       </div>
@@ -264,7 +287,9 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
             <div className="flex items-center gap-2 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
               <PlusCircle className="w-5 h-5 text-[#d97706] dark:text-[#ffb77d]" />
               <h2 className="text-lg font-bold text-[#001428] dark:text-white">
-                نشر برنامج تدريبي أو فرصة توظيف أو تمويل
+                {isEn
+                  ? 'Publish Training Program, Job Role, or Grant'
+                  : 'نشر برنامج تدريبي أو فرصة توظيف أو تمويل'}
               </h2>
             </div>
 
@@ -290,7 +315,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setOppFeedback(null)}
-                    aria-label="إغلاق إشعار النشر"
+                    aria-label={isEn ? 'Close publish notice' : 'إغلاق إشعار النشر'}
                     className="text-[#43474d] dark:text-[#a8bdd6]"
                   >
                     <X className="w-4 h-4" />
@@ -301,7 +326,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   onClick={() => onNavigate('dashboard')}
                   className="px-3 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-bold"
                 >
-                  معاينة في بوابة المستفيد
+                  {isEn ? 'Preview in Beneficiary Portal' : 'معاينة في بوابة المستفيد'}
                 </button>
               </div>
             )}
@@ -312,7 +337,9 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   htmlFor="opp-type"
                   className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  نوع الطرح (توظيف / تدريب / دعم وتمويل)
+                  {isEn
+                    ? 'Listing Type (Hiring / Training / Funding)'
+                    : 'نوع الطرح (توظيف / تدريب / دعم وتمويل)'}
                 </label>
                 <select
                   id="opp-type"
@@ -320,11 +347,15 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   onChange={(e) => setOppType(e.target.value as PartnerOpportunityType)}
                   className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                 >
-                  <option value="برنامج تدريبي">برنامج تدريبي</option>
-                  <option value="توظيف مباشر">توظيف مباشر</option>
-                  <option value="تدريب منتهي بالتوظيف">تدريب منتهي بالتوظيف</option>
-                  <option value="برنامج تمهير">برنامج تمهير</option>
-                  <option value="مبادرة دعم وتمويل">مبادرة دعم وتمويل</option>
+                  <option value="برنامج تدريبي">{translateTerm('برنامج تدريبي', language)}</option>
+                  <option value="توظيف مباشر">{translateTerm('توظيف مباشر', language)}</option>
+                  <option value="تدريب منتهي بالتوظيف">
+                    {translateTerm('تدريب منتهي بالتوظيف', language)}
+                  </option>
+                  <option value="برنامج تمهير">{translateTerm('برنامج تمهير', language)}</option>
+                  <option value="مبادرة دعم وتمويل">
+                    {translateTerm('مبادرة دعم وتمويل', language)}
+                  </option>
                 </select>
               </div>
 
@@ -333,14 +364,20 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   htmlFor="opp-title"
                   className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  عنوان الفرصة / البرنامج / المبادرة
+                  {isEn
+                    ? 'Opportunity / Program / Initiative Title'
+                    : 'عنوان الفرصة / البرنامج / المبادرة'}
                 </label>
                 <input
                   id="opp-title"
                   type="text"
                   value={oppTitle}
                   onChange={(e) => setOppTitle(e.target.value)}
-                  placeholder="مثال: معسكر الذكاء الاصطناعي أو منحة دعم الشهادات المهنية"
+                  placeholder={
+                    isEn
+                      ? 'Example: Applied AI Bootcamp or Professional Certification Grant'
+                      : 'مثال: معسكر الذكاء الاصطناعي أو منحة دعم الشهادات المهنية'
+                  }
                   className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae] focus:outline-none focus:border-[#0d9488]"
                 />
               </div>
@@ -350,13 +387,15 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   htmlFor="opp-org"
                   className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  اسم الجهة / الشركة / الصندوق الداعم
+                  {isEn
+                    ? 'Organization / Employer / Funding Entity'
+                    : 'اسم الجهة / الشركة / الصندوق الداعم'}
                 </label>
                 <input
                   id="opp-org"
                   type="text"
                   value={oppOrg}
-                  onChange={(e) => setOppOrg(e.target.value)}
+                  onChange={(e) => setOppOrgOverride(e.target.value)}
                   className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
                 />
               </div>
@@ -367,7 +406,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     htmlFor="opp-sector"
                     className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                   >
-                    القطاع
+                    {isEn ? 'Sector' : 'القطاع'}
                   </label>
                   <select
                     id="opp-sector"
@@ -375,10 +414,18 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     onChange={(e) => setOppSector(e.target.value)}
                     className="w-full h-11 px-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                   >
-                    <option value="التقنية والذكاء الاصطناعي">التقنية والذكاء الاصطناعي</option>
-                    <option value="النقل والخدمات اللوجستية">النقل والخدمات اللوجستية</option>
-                    <option value="الطاقة المتجددة والصناعة">الطاقة المتجددة والصناعة</option>
-                    <option value="المالية والأعمال">المالية والأعمال</option>
+                    <option value="التقنية والذكاء الاصطناعي">
+                      {translateTerm('التقنية والذكاء الاصطناعي', language)}
+                    </option>
+                    <option value="النقل والخدمات اللوجستية">
+                      {translateTerm('النقل والخدمات اللوجستية', language)}
+                    </option>
+                    <option value="الطاقة المتجددة والصناعة">
+                      {translateTerm('الطاقة المتجددة والصناعة', language)}
+                    </option>
+                    <option value="المالية والأعمال">
+                      {translateTerm('المالية والأعمال', language)}
+                    </option>
                   </select>
                 </div>
 
@@ -387,7 +434,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     htmlFor="opp-city"
                     className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                   >
-                    المدينة / النمط
+                    {isEn ? 'City / Mode' : 'المدينة / النمط'}
                   </label>
                   <select
                     id="opp-city"
@@ -395,10 +442,10 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     onChange={(e) => setOppCity(e.target.value)}
                     className="w-full h-11 px-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                   >
-                    <option value="الرياض">الرياض</option>
-                    <option value="جدة">جدة</option>
-                    <option value="الدمام">الدمام</option>
-                    <option value="عن بُعد">عن بُعد</option>
+                    <option value="الرياض">{translateTerm('الرياض', language)}</option>
+                    <option value="جدة">{translateTerm('جدة', language)}</option>
+                    <option value="الدمام">{translateTerm('الدمام', language)}</option>
+                    <option value="عن بُعد">{translateTerm('عن بُعد', language)}</option>
                   </select>
                 </div>
               </div>
@@ -408,13 +455,15 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   htmlFor="opp-salary"
                   className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  نطاق الراتب / قيمة التمويل / عدد المقاعد
+                  {isEn
+                    ? 'Salary Range / Grant Value / Seats'
+                    : 'نطاق الراتب / قيمة التمويل / عدد المقاعد'}
                 </label>
                 <input
                   id="opp-salary"
                   type="text"
                   value={oppSalary}
-                  onChange={(e) => setOppSalary(e.target.value)}
+                  onChange={(e) => setOppSalaryOverride(e.target.value)}
                   className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs text-[#181c1e] dark:text-[#f1f5f9] tabular-nums"
                 />
               </div>
@@ -424,13 +473,15 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   htmlFor="opp-skills"
                   className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  المهارات أو شروط الأهلية (مفصولة بفاصلة)
+                  {isEn
+                    ? 'Required Skills or Eligibility Criteria (comma-separated)'
+                    : 'المهارات أو شروط الأهلية (مفصولة بفاصلة)'}
                 </label>
                 <input
                   id="opp-skills"
                   type="text"
                   value={oppSkills}
-                  onChange={(e) => setOppSkills(e.target.value)}
+                  onChange={(e) => setOppSkillsOverride(e.target.value)}
                   className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs text-[#181c1e] dark:text-[#f1f5f9]"
                 />
               </div>
@@ -439,7 +490,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                 type="submit"
                 className="w-full py-3 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold transition-colors"
               >
-                اعتماد ونشر في المنصة الآن
+                {isEn ? 'Approve & Publish Live' : 'اعتماد ونشر في المنصة الآن'}
               </button>
             </form>
           </section>
@@ -450,7 +501,9 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
               <div className="flex items-center gap-2">
                 <Briefcase className="w-5 h-5 text-[#0d9488] dark:text-[#2dd4bf]" />
                 <h2 className="text-lg font-bold text-[#001428] dark:text-white">
-                  السجل المشترك للفرص والبرامج والتمويل
+                  {isEn
+                    ? 'Shared Registry of Programs, Jobs & Funding'
+                    : 'السجل المشترك للفرص والبرامج والتمويل'}
                 </h2>
               </div>
               <span className="text-xs font-semibold text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
@@ -462,10 +515,10 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'all', label: 'الكل' },
-                  { id: 'jobs', label: 'فرص التوظيف' },
-                  { id: 'training', label: 'البرامج التدريبية' },
-                  { id: 'funding', label: 'الدعم والتمويل' },
+                  { id: 'all', label: isEn ? 'All' : 'الكل' },
+                  { id: 'jobs', label: isEn ? 'Job Roles' : 'فرص التوظيف' },
+                  { id: 'training', label: isEn ? 'Training Programs' : 'البرامج التدريبية' },
+                  { id: 'funding', label: isEn ? 'Support & Grants' : 'الدعم والتمويل' },
                 ] as { id: RegistryCategory; label: string }[]
               ).map((cat) => {
                 const active = registryFilter === cat.id;
@@ -488,34 +541,41 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
             </div>
 
             <div className="divide-y divide-[#ebeef1] dark:divide-[#1e3550]">
-              {visibleOpportunities.map((opp) => (
-                <div key={opp.id} className="py-4 space-y-2">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <div className="text-xs text-[#006a61] dark:text-[#5eead4] font-semibold">
-                        {opp.type} · {opp.sector} · {opp.city}
+              {visibleOpportunities.map((rawOpp) => {
+                const opp = getLocalizedOpportunity(rawOpp, language);
+                return (
+                  <div key={opp.id} className="py-4 space-y-2">
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <div className="text-xs text-[#006a61] dark:text-[#5eead4] font-semibold">
+                          {opp.type} · {opp.sector} · {opp.city}
+                        </div>
+                        <h3 className="text-base font-bold text-[#001428] dark:text-white mt-0.5">
+                          {opp.title}
+                        </h3>
+                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                          {opp.organization} · {opp.postedDate}
+                        </div>
                       </div>
-                      <h3 className="text-base font-bold text-[#001428] dark:text-white mt-0.5">
-                        {opp.title}
-                      </h3>
-                      <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                        {opp.organization} · {opp.postedDate}
-                      </div>
+                      <span className="text-xs font-bold text-[#006a61] dark:text-[#5eead4] shrink-0">
+                        {opp.status}
+                      </span>
                     </div>
-                    <span className="text-xs font-bold text-[#006a61] dark:text-[#5eead4] shrink-0">
-                      {opp.status}
-                    </span>
-                  </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#43474d] dark:text-[#a8bdd6] pt-1">
-                    <span className="tabular-nums font-semibold text-[#0f2942] dark:text-[#e2e8f0]">
-                      المقابل / الدعم: {opp.salaryRange}
-                    </span>
-                    <span>المهارات: {opp.skills.join(' · ')}</span>
-                    <span className="tabular-nums">المتقدمون: {opp.applicantsCount}</span>
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#43474d] dark:text-[#a8bdd6] pt-1">
+                      <span className="tabular-nums font-semibold text-[#0f2942] dark:text-[#e2e8f0]">
+                        {isEn ? 'Package / Support:' : 'المقابل / الدعم:'} {opp.salaryRange}
+                      </span>
+                      <span>
+                        {isEn ? 'Skills:' : 'المهارات:'} {opp.skills.join(' · ')}
+                      </span>
+                      <span className="tabular-nums">
+                        {isEn ? 'Applicants:' : 'المتقدمون:'} {opp.applicantsCount}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>
@@ -529,10 +589,12 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
               <Users className="w-5 h-5 text-[#0d9488] dark:text-[#2dd4bf]" />
               <div>
                 <h2 className="text-xl font-bold text-[#001428] dark:text-white">
-                  دليل الكفاءات الوطنية المؤهلة
+                  {isEn ? 'Qualified National Talent Directory' : 'دليل الكفاءات الوطنية المؤهلة'}
                 </h2>
                 <p className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                  مرشحون أتموا مقاييس RIASEC وبرامج التأهيل المعتمدة مع إمكانية إرسال دعوة مقابلة فورية.
+                  {isEn
+                    ? 'Candidates who completed RIASEC assessments and accredited qualification tracks, ready for instant interview invitations.'
+                    : 'مرشحون أتموا مقاييس RIASEC وبرامج التأهيل المعتمدة مع إمكانية إرسال دعوة مقابلة فورية.'}
                 </p>
               </div>
             </div>
@@ -542,7 +604,8 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                 htmlFor="min-readiness"
                 className="text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
               >
-                الحد الأدنى للجاهزية: <span className="tabular-nums">{minReadiness}%</span>
+                {isEn ? 'Minimum Readiness:' : 'الحد الأدنى للجاهزية:'}{' '}
+                <span className="tabular-nums">{minReadiness}%</span>
               </label>
               <input
                 id="min-readiness"
@@ -558,61 +621,68 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredCandidates.map((cand) => (
-              <div
-                key={cand.id}
-                className="border border-[#dce4ee] dark:border-[#1e3550] dark:bg-[#0b1b2e] rounded-xl p-5 flex flex-col justify-between space-y-4"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex items-start gap-3">
-                    <div className="w-11 h-11 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] text-white font-bold text-sm flex items-center justify-center shrink-0">
-                      {cand.initials}
-                    </div>
-                    <div>
-                      <div className="text-xs font-semibold text-[#0d9488] dark:text-[#5eead4]">
-                        {cand.track} · رمز {cand.riasecCode}
+            {filteredCandidates.map((rawCand) => {
+              const cand = getLocalizedCandidate(rawCand, language);
+              return (
+                <div
+                  key={cand.id}
+                  className="border border-[#dce4ee] dark:border-[#1e3550] dark:bg-[#0b1b2e] rounded-xl p-5 flex flex-col justify-between space-y-4"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <div className="w-11 h-11 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                        {cand.initials}
                       </div>
-                      <h3 className="text-base font-bold text-[#001428] dark:text-white">
-                        {cand.codeName}
-                      </h3>
-                      <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] mt-0.5">
-                        {cand.qualification}
+                      <div>
+                        <div className="text-xs font-semibold text-[#0d9488] dark:text-[#5eead4]">
+                          {cand.track} · {isEn ? 'Code' : 'رمز'} {cand.riasecCode}
+                        </div>
+                        <h3 className="text-base font-bold text-[#001428] dark:text-white">
+                          {cand.codeName}
+                        </h3>
+                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] mt-0.5">
+                          {cand.qualification}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="rtl:text-left ltr:text-right shrink-0">
+                      <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                        {isEn ? 'Readiness' : 'الجاهزية'}
+                      </div>
+                      <div className="text-lg font-bold text-[#d97706] dark:text-[#ffb77d] tabular-nums">
+                        {cand.readinessScore}%
                       </div>
                     </div>
                   </div>
-                  <div className="rtl:text-left ltr:text-right shrink-0">
-                    <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">الجاهزية</div>
-                    <div className="text-lg font-bold text-[#d97706] dark:text-[#ffb77d] tabular-nums">
-                      {cand.readinessScore}%
-                    </div>
-                  </div>
-                </div>
 
-                <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                  <span className="font-bold text-[#0f2942] dark:text-[#cbd5e1]">
-                    المهارات البارزة:{' '}
-                  </span>
-                  {cand.topSkills.join(' · ')}
-                </div>
-
-                <div className="pt-3 border-t border-[#ebeef1] dark:border-[#1e3550] flex items-center justify-end">
-                  {cand.invited ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>تم إرسال دعوة المقابلة</span>
+                  <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                    <span className="font-bold text-[#0f2942] dark:text-[#cbd5e1]">
+                      {isEn ? 'Top Skills:' : 'المهارات البارزة:'}{' '}
                     </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onInviteCandidate(cand.id)}
-                      className="px-5 py-2 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-xs font-bold transition-colors"
-                    >
-                      دعوة للمقابلة الوظيفية
-                    </button>
-                  )}
+                    {cand.topSkills.join(' · ')}
+                  </div>
+
+                  <div className="pt-3 border-t border-[#ebeef1] dark:border-[#1e3550] flex items-center justify-end">
+                    {cand.invited ? (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>
+                          {isEn ? 'Interview Invitation Sent' : 'تم إرسال دعوة المقابلة'}
+                        </span>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onInviteCandidate(cand.id)}
+                        className="px-5 py-2 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] hover:bg-[#1b3b5d] dark:hover:bg-[#006a61] text-white text-xs font-bold transition-colors"
+                      >
+                        {isEn ? 'Invite to Job Interview' : 'دعوة للمقابلة الوظيفية'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -624,7 +694,9 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
             <div className="flex items-center gap-2 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
               <Building2 className="w-5 h-5 text-[#0d9488] dark:text-[#2dd4bf]" />
               <h2 className="text-xl font-bold text-[#001428] dark:text-white">
-                تقديم طلب شراكة مؤسسية جديدة
+                {isEn
+                  ? 'Submit Corporate Partnership Application'
+                  : 'تقديم طلب شراكة مؤسسية جديدة'}
               </h2>
             </div>
 
@@ -645,7 +717,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     htmlFor="reg-org"
                     className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                   >
-                    اسم الجهة / الشركة
+                    {isEn ? 'Organization / Company Name' : 'اسم الجهة / الشركة'}
                   </label>
                   <input
                     id="reg-org"
@@ -653,7 +725,11 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     required
                     value={regOrgName}
                     onChange={(e) => setRegOrgName(e.target.value)}
-                    placeholder="مثال: شركة البنية الرقمية الوطنية"
+                    placeholder={
+                      isEn
+                        ? 'Example: National Digital Infrastructure Co.'
+                        : 'مثال: شركة البنية الرقمية الوطنية'
+                    }
                     className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae]"
                   />
                 </div>
@@ -662,7 +738,9 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     htmlFor="reg-cr"
                     className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                   >
-                    رقم السجل التجاري / الترخيص
+                    {isEn
+                      ? 'Commercial Registration / License No.'
+                      : 'رقم السجل التجاري / الترخيص'}
                   </label>
                   <input
                     id="reg-cr"
@@ -682,7 +760,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     htmlFor="reg-sector"
                     className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                   >
-                    القطاع الرئيسي
+                    {isEn ? 'Primary Sector' : 'القطاع الرئيسي'}
                   </label>
                   <select
                     id="reg-sector"
@@ -690,10 +768,16 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     onChange={(e) => setRegSector(e.target.value)}
                     className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9]"
                   >
-                    <option value="النقل والخدمات اللوجستية">النقل والخدمات اللوجستية</option>
-                    <option value="التقنية والذكاء الاصطناعي">التقنية والذكاء الاصطناعي</option>
-                    <option value="الطاقة المتجددة والصناعة">الطاقة المتجددة والصناعة</option>
-                    <option value="الرعاية الصحية">الرعاية الصحية</option>
+                    <option value="النقل والخدمات اللوجستية">
+                      {translateTerm('النقل والخدمات اللوجستية', language)}
+                    </option>
+                    <option value="التقنية والذكاء الاصطناعي">
+                      {translateTerm('التقنية والذكاء الاصطناعي', language)}
+                    </option>
+                    <option value="الطاقة المتجددة والصناعة">
+                      {translateTerm('الطاقة المتجددة والصناعة', language)}
+                    </option>
+                    <option value="الرعاية الصحية">{translateTerm('الرعاية الصحية', language)}</option>
                   </select>
                 </div>
                 <div className="space-y-1.5">
@@ -701,7 +785,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                     htmlFor="reg-email"
                     className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                   >
-                    البريد المؤسسي لجهة التوظيف
+                    {isEn ? 'Corporate Recruiting Email' : 'البريد المؤسسي لجهة التوظيف'}
                   </label>
                   <input
                     id="reg-email"
@@ -720,7 +804,7 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   htmlFor="reg-type"
                   className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                 >
-                  نطاق الشراكة المطلوب
+                  {isEn ? 'Requested Partnership Scope' : 'نطاق الشراكة المطلوب'}
                 </label>
                 <select
                   id="reg-type"
@@ -729,13 +813,13 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                   className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9]"
                 >
                   <option value="استقطاب خريجي المعسكرات والتدريب المنتهي بالتوظيف">
-                    استقطاب خريجي المعسكرات والتدريب المنتهي بالتوظيف
+                    {translateTerm('استقطاب خريجي المعسكرات والتدريب المنتهي بالتوظيف', language)}
                   </option>
                   <option value="توظيف الكفاءات العسكرية المتحولة">
-                    توظيف الكفاءات العسكرية المتحولة
+                    {translateTerm('توظيف الكفاءات العسكرية المتحولة', language)}
                   </option>
                   <option value="تقديم برامج تدريبية أو مبادرات تمويلية">
-                    تقديم برامج تدريبية أو مبادرات تمويلية
+                    {translateTerm('تقديم برامج تدريبية أو مبادرات تمويلية', language)}
                   </option>
                 </select>
               </div>
@@ -744,30 +828,35 @@ export const PartnersView: React.FC<PartnersViewProps> = ({
                 type="submit"
                 className="px-6 py-3 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold"
               >
-                إرسال طلب الانضمام للشركاء
+                {isEn ? 'Submit Partner Application' : 'إرسال طلب الانضمام للشركاء'}
               </button>
             </form>
           </section>
 
           <section className="lg:col-span-5 bg-[#f1f4f7] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl p-6 space-y-4">
             <h3 className="text-base font-bold text-[#001428] dark:text-white">
-              الشركاء المنضمون حديثاً
+              {isEn ? 'Recently Onboarded Partners' : 'الشركاء المنضمون حديثاً'}
             </h3>
             <div className="space-y-3">
-              {registrations.map((r) => (
-                <div
-                  key={r.id}
-                  className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-4 space-y-1"
-                >
-                  <div className="text-sm font-bold text-[#001428] dark:text-white">{r.orgName}</div>
-                  <div className="text-xs text-[#006a61] dark:text-[#5eead4] font-semibold">
-                    {r.sector}
+              {registrations.map((rawReg) => {
+                const r = getLocalizedRegistration(rawReg, language);
+                return (
+                  <div
+                    key={r.id}
+                    className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-4 space-y-1"
+                  >
+                    <div className="text-sm font-bold text-[#001428] dark:text-white">
+                      {r.orgName}
+                    </div>
+                    <div className="text-xs text-[#006a61] dark:text-[#5eead4] font-semibold">
+                      {r.sector}
+                    </div>
+                    <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                      {r.partnershipType} · {isEn ? 'CR' : 'سجل'} {r.crNumber}
+                    </div>
                   </div>
-                  <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                    {r.partnershipType} · سجل {r.crNumber}
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         </div>

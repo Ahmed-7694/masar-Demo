@@ -13,6 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { CAREERS_DATA } from '../../data/mockData';
+import { getLocalizedCareer } from '../../data/enCatalog';
 import { usePreferences } from '../../context/PreferencesContext';
 import { AppView, AudienceSegment, RiasecKey, RiasecScores } from '../../types/platform';
 import {
@@ -41,18 +42,6 @@ const TARGET_GROUP_ICONS: Record<TargetGroupId, React.ReactNode> = {
   university_students: <GraduationCap className="w-5 h-5" />,
   vocational_students: <Wrench className="w-5 h-5" />,
   military_transition: <ShieldCheck className="w-5 h-5" />,
-};
-
-const CAREER_EN_PREVIEW: Record<string, { title: string; meta: string }> = {
-  'career-ai-eng': { title: 'AI & Data Engineer', meta: 'Technology & AI · Very High Demand' },
-  'career-cyber-soc': { title: 'Cybersecurity & SOC Analyst', meta: 'Technology & AI · Very High Demand' },
-  'career-supply-chain': { title: 'Supply Chain Operations Manager', meta: 'Logistics & Mobility · Very High Demand' },
-  'career-industrial-safety': { title: 'Industrial Safety & Risk Lead', meta: 'Energy & Industry · Growing' },
-  'career-product-ux': { title: 'Digital Product & UX Designer', meta: 'Digital Media & Tech · Growing' },
-  'career-health-info': { title: 'Health Informatics Specialist', meta: 'Healthcare · Growing' },
-  'career-renewable-eng': { title: 'Renewable Energy Engineer', meta: 'Energy & Sustainability · Very High Demand' },
-  'career-fin-analyst': { title: 'Financial & Investment Analyst', meta: 'Finance & FinTech · Growing' },
-  'career-career-advisor': { title: 'Career Guidance & Talent Specialist', meta: 'Human Capital · Growing' },
 };
 
 export const LandingView: React.FC<LandingViewProps> = ({
@@ -140,9 +129,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
           },
           {
             id: 'directory',
-            stepLabel: 'الوحدة 02 · الدليل والتدريب',
-            title: 'دليل المهن وتقارير العرض والطلب',
-            desc: 'قاعدة بيانات المهن المصنفة، نطاقات الرواتب، معدلات النمو، وبرامج التدريب والمصادر المعرفية المرتبطة بها.',
+            stepLabel: 'الوحدة 02 · الدليل والتدريب والمصادر',
+            title: 'دليل المهن والمصادر المعرفية والتدريب',
+            desc: 'قاعدة بيانات المهن المصنفة، نطاقات الرواتب، برامج التدريب، ومركز المصادر المعرفية (المنح والتعلم الذاتي وTVET).',
             icon: <Layers className="w-5 h-5 text-[#0d9488] dark:text-[#2dd4bf]" />,
             primaryView: 'careers',
             primaryAction: 'فتح دليل المهن',
@@ -178,9 +167,9 @@ export const LandingView: React.FC<LandingViewProps> = ({
           },
           {
             id: 'directory',
-            stepLabel: 'Module 02 · Directory & Training',
-            title: 'Career Directory & Market Reports',
-            desc: 'Searchable occupation taxonomy, salary benchmarks, growth forecasts, and linked qualification tracks.',
+            stepLabel: 'Module 02 · Directory, Training & Hub',
+            title: 'Career Directory, Training & Knowledge Hub',
+            desc: 'Searchable occupation taxonomy, salary benchmarks, training cohorts, and independent Knowledge Hub (grants, MOOCs, TVET).',
             icon: <Layers className="w-5 h-5 text-[#0d9488] dark:text-[#2dd4bf]" />,
             primaryView: 'careers',
             primaryAction: 'Open Directory View',
@@ -299,15 +288,10 @@ export const LandingView: React.FC<LandingViewProps> = ({
                             : 'Highest Matched Career Track'}
                         </div>
                         <div className="text-base font-bold text-white mt-0.5 leading-snug">
-                          {language === 'en'
-                            ? (CAREER_EN_PREVIEW[topCareer.id]?.title ?? topCareer.title)
-                            : topCareer.title}
+                          {getLocalizedCareer(topCareer, language).title}
                         </div>
                         <div className="text-xs text-[#a8bdd6] mt-1">
-                          {language === 'en'
-                            ? (CAREER_EN_PREVIEW[topCareer.id]?.meta ??
-                              `${topCareer.sector} · ${topCareer.demandLevel}`)
-                            : `${topCareer.sector} · ${topCareer.demandLevel}`}
+                          {`${getLocalizedCareer(topCareer, language).sector} · ${getLocalizedCareer(topCareer, language).demandLevel}`}
                         </div>
                       </div>
                       <div className="shrink-0 flex items-center gap-2.5">

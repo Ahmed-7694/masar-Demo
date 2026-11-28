@@ -50,7 +50,7 @@ const INITIAL_ANSWERS: Record<string, number> = {
 };
 
 function AppContent() {
-  const { direction } = usePreferences();
+  const { language, direction } = usePreferences();
   const [currentView, setCurrentView] = useState<AppView>('landing');
   const [audience, setAudience] = useState<AudienceSegment>('professional');
   const [selectedCareerForDetail, setSelectedCareerForDetail] = useState<string | null>(null);
@@ -121,7 +121,10 @@ function AppContent() {
   const beneficiaryCases: BeneficiaryCase[] = useMemo(() => {
     const activeScore = savedAssessmentRecord?.alignmentScore ?? 82;
     const activeScale =
-      savedAssessmentRecord?.scaleTitle ?? 'مقياس هولاند المعتمد (RIASEC)';
+      savedAssessmentRecord?.scaleTitle ??
+      (language === 'en'
+        ? 'Validated Holland Scale (RIASEC)'
+        : 'مقياس هولاند المعتمد (RIASEC)');
     const activeCode = savedAssessmentRecord?.scoreCode ?? hollandCode;
 
     return INITIAL_BENEFICIARY_CASES.map((item) => {
@@ -141,7 +144,7 @@ function AppContent() {
       }
       return item;
     });
-  }, [audience, hollandCode, savedAssessmentRecord]);
+  }, [audience, hollandCode, savedAssessmentRecord, language]);
 
   const handleSelectCareerFromLanding = (careerId: string) => {
     setSelectedCareerForDetail(careerId);
@@ -187,7 +190,7 @@ function AppContent() {
         id: `idp-${Date.now()}`,
         title,
         category,
-        dueDate: '30 ديسمبر 2026',
+        dueDate: language === 'en' ? 'Dec 30, 2026' : '30 ديسمبر 2026',
         completed: false,
       },
     ]);
@@ -259,9 +262,12 @@ function AppContent() {
       setIdpSteps((prev) => [
         {
           id: `idp-rec-${Date.now()}`,
-          title: `توصية المرشد (${rec.targetTrack}): ${rec.note}`,
+          title:
+            language === 'en'
+              ? `Advisor Note (${rec.targetTrack}): ${rec.note}`
+              : `توصية المرشد (${rec.targetTrack}): ${rec.note}`,
           category: 'إرشاد',
-          dueDate: '25 ديسمبر 2026',
+          dueDate: language === 'en' ? 'Dec 25, 2026' : '25 ديسمبر 2026',
           completed: false,
         },
         ...prev,
@@ -280,9 +286,12 @@ function AppContent() {
       setIdpSteps((prev) => [
         {
           id: `idp-rec-${Date.now()}`,
-          title: `توصية المرشد (${rec.targetTrack}): ${rec.note}`,
+          title:
+            language === 'en'
+              ? `Advisor Note (${rec.targetTrack}): ${rec.note}`
+              : `توصية المرشد (${rec.targetTrack}): ${rec.note}`,
           category: 'إرشاد',
-          dueDate: '25 ديسمبر 2026',
+          dueDate: language === 'en' ? 'Dec 25, 2026' : '25 ديسمبر 2026',
           completed: false,
         },
         ...prev,

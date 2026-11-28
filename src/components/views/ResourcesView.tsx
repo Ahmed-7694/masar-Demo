@@ -19,6 +19,7 @@ import {
   KNOWLEDGE_RESOURCES_DATA,
   VOCATIONAL_QUALIFICATION_LEVELS,
 } from '../../data/mockData';
+import { getLocalizedResource, getLocalizedVocationalLevel } from '../../data/enCatalog';
 import {
   AppView,
   DevelopmentStep,
@@ -40,44 +41,44 @@ interface ResourcesViewProps {
 
 const RESOURCE_TABS: {
   id: KnowledgeHubFilter;
-  label: string;
-  subtitle: string;
+  ar: { label: string; subtitle: string };
+  en: { label: string; subtitle: string };
   icon: React.ReactNode;
 }[] = [
   {
     id: 'all',
-    label: 'جميع المصادر',
-    subtitle: 'بحث موحد في كل الأقسام',
+    ar: { label: 'جميع المصادر', subtitle: 'بحث موحد في كل الأقسام' },
+    en: { label: 'All Resources', subtitle: 'Unified cross-hub search' },
     icon: <BookOpen className="w-4 h-4" />,
   },
   {
     id: 'tvet',
-    label: 'التدريب المهني والمستويات',
-    subtitle: 'TVET والمستويات المهنية',
+    ar: { label: 'التدريب المهني والمستويات', subtitle: 'TVET والمستويات المهنية' },
+    en: { label: 'TVET & Levels', subtitle: 'Vocational NQF Pathways' },
     icon: <Wrench className="w-4 h-4" />,
   },
   {
     id: 'video',
-    label: 'مكتبة الفيديو',
-    subtitle: 'شروحات ولقاءات الخبراء',
+    ar: { label: 'مكتبة الفيديو', subtitle: 'شروحات ولقاءات الخبراء' },
+    en: { label: 'Video Library', subtitle: 'Walkthroughs & Spotlights' },
     icon: <Video className="w-4 h-4" />,
   },
   {
     id: 'scholarships',
-    label: 'المنح الدراسية',
-    subtitle: 'شروط الأهلية والمواعيد',
+    ar: { label: 'المنح الدراسية', subtitle: 'شروط الأهلية والمواعيد' },
+    en: { label: 'Scholarships', subtitle: 'Eligibility & Deadlines' },
     icon: <Award className="w-4 h-4" />,
   },
   {
     id: 'self_learning',
-    label: 'مواد التعلم الذاتي',
-    subtitle: 'وحدات مرنة وشهادات',
+    ar: { label: 'مواد التعلم الذاتي', subtitle: 'وحدات مرنة وشهادات' },
+    en: { label: 'Self-Learning', subtitle: 'Self-Paced & Certs' },
     icon: <BookOpen className="w-4 h-4" />,
   },
   {
     id: 'labor_stats',
-    label: 'دراسات وإحصائيات السوق',
-    subtitle: 'مؤشرات النمو والطلب',
+    ar: { label: 'دراسات وإحصائيات السوق', subtitle: 'مؤشرات النمو والطلب' },
+    en: { label: 'Market Studies', subtitle: 'Growth & Demand Stats' },
     icon: <BarChart3 className="w-4 h-4" />,
   },
 ];
@@ -92,7 +93,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
   onAddIdpStep,
   onNavigate,
 }) => {
-  const { t } = usePreferences();
+  const { t, language } = usePreferences();
   const [hubCategory, setHubCategory] = useState<KnowledgeHubFilter>(activeTab);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedVocLevel, setSelectedVocLevel] = useState('الكل');
@@ -112,12 +113,17 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
 
   const filteredItems = useMemo(
     () =>
-      filterKnowledgeHub(KNOWLEDGE_RESOURCES_DATA, hubCategory, searchQuery, selectedVocLevel),
-    [hubCategory, searchQuery, selectedVocLevel],
+      filterKnowledgeHub(KNOWLEDGE_RESOURCES_DATA, hubCategory, searchQuery, selectedVocLevel, language),
+    [hubCategory, searchQuery, selectedVocLevel, language],
   );
 
   const currentTabMeta =
     RESOURCE_TABS.find((tab) => tab.id === hubCategory) ?? RESOURCE_TABS[0];
+
+  const localizedSelectedResource = useMemo(
+    () => (selectedResource ? getLocalizedResource(selectedResource, language) : null),
+    [selectedResource, language],
+  );
 
   const handleSelectCategory = (category: KnowledgeHubFilter) => {
     setHubCategory(category);
@@ -130,8 +136,16 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
   const handleAddToIdp = (item: KnowledgeResourceItem) => {
     const category: DevelopmentStep['category'] =
       item.tab === 'tvet' || item.tab === 'self_learning' ? 'تأهيل' : 'تقييم';
-    onAddIdpStep(`متابعة المصدر المعرفي: ${item.title}`, category);
-    setBannerMessage(`تمت إضافة «${item.title}» إلى خطة التطوير الفردية في لوحة المستفيد.`);
+    const loc = getLocalizedResource(item, language);
+    onAddIdpStep(
+      language === 'en' ? `Review resource: ${loc.title}` : `متابعة المصدر المعرفي: ${loc.title}`,
+      category,
+    );
+    setBannerMessage(
+      language === 'en'
+        ? `Added "${loc.title}" to your Individual Development Plan in the Beneficiary Hub.`
+        : `تمت إضافة «${loc.title}» إلى خطة التطوير الفردية في لوحة المستفيد.`,
+    );
   };
 
   const handleToggleModuleComplete = (moduleId: string) => {
@@ -163,7 +177,9 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-[#dce4ee] dark:border-[#1e3550] bg-white dark:bg-[#10243b] text-xs font-bold text-[#0f2942] dark:text-[#e2e8f0] hover:border-[#0d9488] transition-colors whitespace-nowrap shrink-0"
           >
             <Briefcase className="w-4 h-4 text-[#0d9488] dark:text-[#2dd4bf]" />
-            <span>وصف المهن والتخصصات</span>
+            <span>
+              {language === 'en' ? 'Careers & Majors Directory' : 'وصف المهن والتخصصات'}
+            </span>
           </button>
 
           <div className="flex items-center gap-3 text-sm card-elevated rounded-xl px-5 py-3 shrink-0">
@@ -194,12 +210,12 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
               onClick={() => onNavigate('dashboard')}
               className="px-4 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-bold hover:bg-[#005049]"
             >
-              فتح لوحة المستفيد
+              {language === 'en' ? 'Open Beneficiary Hub' : 'فتح لوحة المستفيد'}
             </button>
             <button
               type="button"
               onClick={() => setBannerMessage(null)}
-              aria-label="إخفاء التنبيه"
+              aria-label={language === 'en' ? 'Dismiss alert' : 'إخفاء التنبيه'}
               className="text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
             >
               <X className="w-4 h-4" />
@@ -211,11 +227,12 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
       {/* 6 Knowledge Hub Category Tabs */}
       <div
         role="tablist"
-        aria-label="تبويبات المصادر المعرفية"
+        aria-label={language === 'en' ? 'Knowledge Hub categories' : 'تبويبات المصادر المعرفية'}
         className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
       >
         {RESOURCE_TABS.map((tab) => {
           const active = hubCategory === tab.id;
+          const copy = tab[language];
           return (
             <button
               key={tab.id}
@@ -239,7 +256,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                 {tab.icon}
               </span>
               <span className="min-w-0 space-y-0.5">
-                <span className="block text-xs font-bold leading-snug">{tab.label}</span>
+                <span className="block text-xs font-bold leading-snug">{copy.label}</span>
                 <span
                   className={`block text-[11px] truncate ${
                     active
@@ -247,7 +264,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                       : 'text-[#43474d] dark:text-[#a8bdd6]'
                   }`}
                 >
-                  {tab.subtitle}
+                  {copy.subtitle}
                 </span>
               </span>
             </button>
@@ -260,20 +277,26 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           <div className="relative flex-1">
             <label htmlFor="resources-search" className="sr-only">
-              ابحث في {currentTabMeta.label}
+              {language === 'en'
+                ? `Search in ${currentTabMeta.en.label}`
+                : `ابحث في ${currentTabMeta.ar.label}`}
             </label>
             <input
               id="resources-search"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`ابحث في ${currentTabMeta.label} حسب العنوان، الجهة، المهارة، أو التخصص...`}
+              placeholder={
+                language === 'en'
+                  ? `Search ${currentTabMeta.en.label} by title, provider, skill, or field...`
+                  : `ابحث في ${currentTabMeta.ar.label} حسب العنوان، الجهة، المهارة، أو التخصص...`
+              }
               className="w-full h-12 ps-4 pe-10 rounded-xl border border-[#dce4ee] dark:border-[#1e3550] bg-[#f4f7fa] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae] focus:outline-none focus:border-[#0d9488]"
             />
             <Search className="w-4 h-4 text-[#43474d] dark:text-[#a8bdd6] absolute end-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
           <div className="text-xs font-semibold text-[#43474d] dark:text-[#a8bdd6] shrink-0">
-            النتائج المعروضة:{' '}
+            {language === 'en' ? 'Showing: ' : 'النتائج المعروضة: '}
             <strong className="text-[#001428] dark:text-white tabular-nums">
               {filteredItems.length}
             </strong>
@@ -284,7 +307,9 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
         {hubCategory === 'tvet' && (
           <div className="pt-3 border-t border-[#ebeef1] dark:border-[#1e3550] flex flex-wrap items-center justify-between gap-3">
             <span className="text-xs font-semibold text-[#0f2942] dark:text-[#cbd5e1]">
-              تصفية حسب المستوى المهني الوطني:
+              {language === 'en'
+                ? 'Filter by National Qualification Level:'
+                : 'تصفية حسب المستوى المهني الوطني:'}
             </span>
             <div className="flex flex-wrap gap-2">
               {VOCATIONAL_LEVEL_FILTERS.map((level) => {
@@ -301,7 +326,13 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                         : 'bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] text-[#0f2942] dark:text-[#cbd5e1] hover:border-[#0d9488]'
                     }`}
                   >
-                    {level === 'الكل' ? 'جميع المستويات' : `المستوى ${level}`}
+                    {level === 'الكل'
+                      ? language === 'en'
+                        ? 'All Levels'
+                        : 'جميع المستويات'
+                      : language === 'en'
+                        ? `Level ${level}`
+                        : `المستوى ${level}`}
                   </button>
                 );
               })}
@@ -316,47 +347,60 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
             <div>
               <h2 className="text-xl font-bold text-[#001428] dark:text-white">
-                سلم المستويات المهنية والتقنية المعتمدة (TVET)
+                {language === 'en'
+                  ? 'National Technical & Vocational Qualification Framework (TVET)'
+                  : 'سلم المستويات المهنية والتقنية المعتمدة (TVET)'}
               </h2>
               <p className="text-sm text-[#43474d] dark:text-[#a8bdd6]">
-                التدرج المهني من شهادة الكفاءة التأسيسية حتى الدبلوم التقني التطبيقي والمعادلة القيادية.
+                {language === 'en'
+                  ? 'Progression from foundational competency certificates through applied technical diplomas and leadership equivalency.'
+                  : 'التدرج المهني من شهادة الكفاءة التأسيسية حتى الدبلوم التقني التطبيقي والمعادلة القيادية.'}
               </p>
             </div>
             <span className="md:hidden text-xs text-[#43474d] dark:text-[#a8bdd6]">
-              اسحب أفقياً لاستعراض المستويات
+              {language === 'en' ? 'Swipe horizontally for levels' : 'اسحب أفقياً لاستعراض المستويات'}
             </span>
           </div>
 
           <div className="mobile-snap-row md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4">
-            {VOCATIONAL_QUALIFICATION_LEVELS.map((level) => (
-              <article
-                key={level.id}
-                className="mobile-snap-card card-elevated rounded-2xl p-5 flex flex-col justify-between space-y-4"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
-                    <span className="tabular-nums">المستوى {level.levelNumber}</span>
-                    <span className="tabular-nums text-[#0f2942] dark:text-[#cbd5e1]">{level.code}</span>
+            {VOCATIONAL_QUALIFICATION_LEVELS.map((rawLevel) => {
+              const level = getLocalizedVocationalLevel(rawLevel, language);
+              return (
+                <article
+                  key={level.id}
+                  className="mobile-snap-card card-elevated rounded-2xl p-5 flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
+                      <span className="tabular-nums">
+                        {language === 'en' ? `Level ${level.levelNumber}` : `المستوى ${level.levelNumber}`}
+                      </span>
+                      <span className="tabular-nums text-[#0f2942] dark:text-[#cbd5e1]">{level.code}</span>
+                    </div>
+                    <h3 className="text-sm font-bold text-[#001428] dark:text-white leading-snug">
+                      {level.title}
+                    </h3>
+                    <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                      {language === 'en' ? 'Duration: ' : 'المدة: '}
+                      <strong className="text-[#001428] dark:text-white tabular-nums">{level.duration}</strong>
+                    </div>
+                    <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                      {language === 'en' ? 'Entry Requirement: ' : 'متطلب القبول: '}
+                      {level.entryRequirement}
+                    </div>
                   </div>
-                  <h3 className="text-sm font-bold text-[#001428] dark:text-white leading-snug">
-                    {level.title}
-                  </h3>
-                  <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                    المدة: <strong className="text-[#001428] dark:text-white tabular-nums">{level.duration}</strong>
-                  </div>
-                  <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                    متطلب القبول: {level.entryRequirement}
-                  </div>
-                </div>
 
-                <div className="pt-3 border-t border-[#eef2f6] dark:border-[#1e3550] space-y-1.5 text-xs">
-                  <div className="font-semibold text-[#0f2942] dark:text-[#e2e8f0]">المخرجات الوظيفية:</div>
-                  <div className="text-[#43474d] dark:text-[#a8bdd6] leading-relaxed">
-                    {level.careerOutcomes.join(' · ')}
+                  <div className="pt-3 border-t border-[#eef2f6] dark:border-[#1e3550] space-y-1.5 text-xs">
+                    <div className="font-semibold text-[#0f2942] dark:text-[#e2e8f0]">
+                      {language === 'en' ? 'Career Outcomes:' : 'المخرجات الوظيفية:'}
+                    </div>
+                    <div className="text-[#43474d] dark:text-[#a8bdd6] leading-relaxed">
+                      {level.careerOutcomes.join(' · ')}
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </section>
       )}
@@ -365,7 +409,9 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
       {filteredItems.length === 0 ? (
         <div className="card-elevated rounded-2xl p-12 text-center space-y-4">
           <p className="text-lg font-bold text-[#001428] dark:text-white">
-            لا توجد نتائج مطابقة لكلمة البحث داخل تبويب «{currentTabMeta.label}»
+            {language === 'en'
+              ? `No resources matched your query inside "${currentTabMeta.en.label}"`
+              : `لا توجد نتائج مطابقة لكلمة البحث داخل تبويب «${currentTabMeta.ar.label}»`}
           </p>
           <button
             type="button"
@@ -375,16 +421,19 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
             }}
             className="px-5 py-2.5 rounded-xl bg-[#0d9488] text-white text-sm font-bold"
           >
-            إظهار كافة المصادر في التبويب
+            {language === 'en' ? 'Show All Tab Resources' : 'إظهار كافة المصادر في التبويب'}
           </button>
         </div>
       ) : (
         <div className="space-y-3">
           <div className="md:hidden text-xs font-medium text-[#43474d] dark:text-[#a8bdd6]">
-            اسحب أفقياً لاستعراض المصادر والبطاقات
+            {language === 'en'
+              ? 'Swipe horizontally to browse resources'
+              : 'اسحب أفقياً لاستعراض المصادر والبطاقات'}
           </div>
           <div className="mobile-snap-row md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-6">
-            {filteredItems.map((item) => {
+            {filteredItems.map((rawItem) => {
+              const item = getLocalizedResource(rawItem, language);
               const isSaved = savedResourceIds.includes(item.id);
               const isVideo = item.tab === 'video';
               const isStat = item.tab === 'labor_stats';
@@ -409,9 +458,11 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                           onClick={() => {
                             setActiveChapterIdx(0);
                             setIsVideoPlaying(true);
-                            setSelectedResource(item);
+                            setSelectedResource(rawItem);
                           }}
-                          aria-label={`تشغيل فيديو ${item.title}`}
+                          aria-label={
+                            language === 'en' ? `Play video ${item.title}` : `تشغيل فيديو ${item.title}`
+                          }
                           className="w-12 h-12 mx-auto rounded-full bg-[#d97706] hover:bg-[#b45309] text-white flex items-center justify-center shadow-lg transition-transform hover:scale-105"
                         >
                           <Play className="w-5 h-5 fill-current" />
@@ -430,14 +481,28 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                           type="button"
                           onClick={() => onToggleSaveResource(item.id)}
                           aria-pressed={isSaved}
-                          aria-label={isSaved ? `إزالة ${item.title} من المحفوظات` : `حفظ ${item.title}`}
+                          aria-label={
+                            isSaved
+                              ? language === 'en'
+                                ? `Remove ${item.title} from saved`
+                                : `إزالة ${item.title} من المحفوظات`
+                              : language === 'en'
+                                ? `Save ${item.title}`
+                                : `حفظ ${item.title}`
+                          }
                           className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition-colors shrink-0 ${
                             isSaved
                               ? 'bg-[#d97706]/12 dark:bg-[#d97706]/25 border-[#d97706] text-[#b45309] dark:text-[#ffb77d]'
                               : 'border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white'
                           }`}
                         >
-                          {isSaved ? 'محفوظ ✓' : 'حفظ'}
+                          {isSaved
+                            ? language === 'en'
+                              ? 'Saved ✓'
+                              : 'محفوظ ✓'
+                            : language === 'en'
+                              ? 'Save'
+                              : 'حفظ'}
                         </button>
                       </div>
 
@@ -492,19 +557,25 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                       {!isStat && (
                         <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee]/80 dark:border-[#1e3550] text-xs">
                           <div>
-                            <div className="text-[#43474d] dark:text-[#a8bdd6]">النمط / الدرجة</div>
+                            <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                              {language === 'en' ? 'Format / Level' : 'النمط / الدرجة'}
+                            </div>
                             <div className="font-bold text-[#001428] dark:text-white mt-0.5">
                               {item.levelOrFormat}
                             </div>
                           </div>
                           <div>
-                            <div className="text-[#43474d] dark:text-[#a8bdd6]">التغطية / التكلفة</div>
+                            <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                              {language === 'en' ? 'Coverage / Cost' : 'التغطية / التكلفة'}
+                            </div>
                             <div className="font-bold text-[#006a61] dark:text-[#5eead4] mt-0.5 tabular-nums">
                               {item.coverageOrCost}
                             </div>
                           </div>
                           <div className="col-span-2 pt-1.5 border-t border-[#dce4ee]/60 dark:border-[#1e3550] flex items-center justify-between gap-2">
-                            <span className="text-[#43474d] dark:text-[#a8bdd6]">الموعد / المدة:</span>
+                            <span className="text-[#43474d] dark:text-[#a8bdd6]">
+                              {language === 'en' ? 'Deadline / Duration:' : 'الموعد / المدة:'}
+                            </span>
                             <span className="font-bold text-[#b45309] dark:text-[#ffb77d] tabular-nums">
                               {item.durationOrDeadline}
                             </span>
@@ -512,7 +583,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                           {item.eligibilitySummary && (
                             <div className="col-span-2 pt-1.5 border-t border-[#dce4ee]/60 dark:border-[#1e3550]">
                               <span className="font-semibold text-[#0f2942] dark:text-[#cbd5e1]">
-                                الأهلية:{' '}
+                                {language === 'en' ? 'Eligibility: ' : 'الأهلية: '}
                               </span>
                               <span className="text-[#43474d] dark:text-[#a8bdd6]">
                                 {item.eligibilitySummary}
@@ -539,7 +610,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                       onClick={() => {
                         setActiveChapterIdx(0);
                         setIsVideoPlaying(true);
-                        setSelectedResource(item);
+                        setSelectedResource(rawItem);
                       }}
                       className={`flex-1 py-2.5 px-3.5 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 ${
                         isVideo
@@ -550,10 +621,16 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                       {isVideo && <Play className="w-3.5 h-3.5" />}
                       <span>
                         {isVideo
-                          ? 'معاينة الفيديو'
+                          ? language === 'en'
+                            ? 'Watch Preview'
+                            : 'معاينة الفيديو'
                           : isStat
-                            ? 'عرض البيانات الكاملة'
-                            : 'التفاصيل والشروط'}
+                            ? language === 'en'
+                              ? 'View Full Data'
+                              : 'عرض البيانات الكاملة'
+                            : language === 'en'
+                              ? 'Details & Terms'
+                              : 'التفاصيل والشروط'}
                       </span>
                     </button>
 
@@ -568,18 +645,26 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                             : 'border-[#dce4ee] dark:border-[#1e3550] text-[#0f2942] dark:text-[#e2e8f0] hover:border-[#0d9488]'
                         }`}
                       >
-                        {isModuleDone ? 'مكتمل ✓' : 'بدء الوحدة'}
+                        {isModuleDone
+                          ? language === 'en'
+                            ? 'Done ✓'
+                            : 'مكتمل ✓'
+                          : language === 'en'
+                            ? 'Start'
+                            : 'بدء الوحدة'}
                       </button>
                     )}
 
                     <button
                       type="button"
-                      onClick={() => handleAddToIdp(item)}
-                      aria-label={`إضافة ${item.title} لخطتي`}
+                      onClick={() => handleAddToIdp(rawItem)}
+                      aria-label={
+                        language === 'en' ? `Add ${item.title} to my IDP` : `إضافة ${item.title} لخطتي`
+                      }
                       className="py-2.5 px-3 rounded-xl border border-[#dce4ee] dark:border-[#1e3550] hover:border-[#0d9488] text-xs font-bold text-[#0f2942] dark:text-[#e2e8f0] inline-flex items-center gap-1 shrink-0"
                     >
                       <Plus className="w-3.5 h-3.5 text-[#0d9488] dark:text-[#2dd4bf]" />
-                      <span>لخطتي</span>
+                      <span>{language === 'en' ? 'To Plan' : 'لخطتي'}</span>
                     </button>
                   </div>
                 </article>
@@ -590,7 +675,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
       )}
 
       {/* Detail / Interactive Video Preview Modal */}
-      {selectedResource && (
+      {localizedSelectedResource && selectedResource && (
         <div
           role="dialog"
           aria-modal="true"
@@ -601,36 +686,43 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
             <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
               <div>
                 <div className="text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
-                  {selectedResource.badge} · {selectedResource.provider}
+                  {localizedSelectedResource.badge} · {localizedSelectedResource.provider}
                 </div>
                 <h2
                   id="resource-modal-title"
                   className="text-xl font-bold text-[#001428] dark:text-white mt-1"
                 >
-                  {selectedResource.title}
+                  {localizedSelectedResource.title}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedResource(null)}
-                aria-label="إغلاق نافذة المصدر"
+                aria-label={language === 'en' ? 'Close resource modal' : 'إغلاق نافذة المصدر'}
                 className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {selectedResource.tab === 'video' && selectedResource.videoChapters ? (
+            {localizedSelectedResource.tab === 'video' && localizedSelectedResource.videoChapters ? (
               <div className="space-y-4">
                 <div className="hero-navy-surface text-white rounded-xl p-6 space-y-4">
                   <div className="flex items-center justify-between text-xs text-[#89f5e7]">
                     <span>
-                      {isVideoPlaying ? 'قيد التشغيل التفاعلي' : 'متوقف مؤقتاً'} ·{' '}
-                      {selectedResource.durationOrDeadline}
+                      {isVideoPlaying
+                        ? language === 'en'
+                          ? 'Interactive Playback Active'
+                          : 'قيد التشغيل التفاعلي'
+                        : language === 'en'
+                          ? 'Paused'
+                          : 'متوقف مؤقتاً'}{' '}
+                      · {localizedSelectedResource.durationOrDeadline}
                     </span>
                     <span className="tabular-nums">
-                      الفصل {activeChapterIdx + 1}/{selectedResource.videoChapters.length} ·{' '}
-                      {selectedResource.videoChapters[activeChapterIdx]?.time}
+                      {language === 'en' ? 'Chapter' : 'الفصل'} {activeChapterIdx + 1}/
+                      {localizedSelectedResource.videoChapters.length} ·{' '}
+                      {localizedSelectedResource.videoChapters[activeChapterIdx]?.time}
                     </span>
                   </div>
 
@@ -638,7 +730,15 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsVideoPlaying((prev) => !prev)}
-                      aria-label={isVideoPlaying ? 'إيقاف الفيديو مؤقتاً' : 'تشغيل الفيديو'}
+                      aria-label={
+                        isVideoPlaying
+                          ? language === 'en'
+                            ? 'Pause video'
+                            : 'إيقاف الفيديو مؤقتاً'
+                          : language === 'en'
+                            ? 'Play video'
+                            : 'تشغيل الفيديو'
+                      }
                       className="w-14 h-14 mx-auto rounded-full bg-[#d97706] hover:bg-[#b45309] flex items-center justify-center transition-colors"
                     >
                       {isVideoPlaying ? (
@@ -648,7 +748,7 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                       )}
                     </button>
                     <div className="text-sm font-bold px-4">
-                      {selectedResource.videoChapters[activeChapterIdx]?.label}
+                      {localizedSelectedResource.videoChapters[activeChapterIdx]?.label}
                     </div>
                   </div>
 
@@ -659,7 +759,8 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                         className="h-full rounded-full bg-[#2dd4bf] transition-all duration-300"
                         style={{
                           width: `${
-                            ((activeChapterIdx + 1) / selectedResource.videoChapters.length) * 100
+                            ((activeChapterIdx + 1) / localizedSelectedResource.videoChapters.length) *
+                            100
                           }%`,
                         }}
                       />
@@ -669,10 +770,10 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
 
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]">
-                    فصول الفيديو التفاعلية:
+                    {language === 'en' ? 'Interactive Video Chapters:' : 'فصول الفيديو التفاعلية:'}
                   </div>
                   <div className="space-y-2">
-                    {selectedResource.videoChapters.map((chap, idx) => (
+                    {localizedSelectedResource.videoChapters.map((chap, idx) => (
                       <button
                         key={chap.time}
                         type="button"
@@ -696,20 +797,20 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
             ) : (
               <div className="space-y-4">
                 <p className="text-sm text-[#43474d] dark:text-[#a8bdd6] leading-relaxed">
-                  {selectedResource.summary}
+                  {localizedSelectedResource.summary}
                 </p>
 
-                {selectedResource.chartData && (
+                {localizedSelectedResource.chartData && (
                   <div className="bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-4 space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-[#001428] dark:text-white">
-                        {selectedResource.keyStatLabel}
+                        {localizedSelectedResource.keyStatLabel}
                       </span>
                       <span className="text-[#b45309] dark:text-[#ffb77d] tabular-nums">
-                        {selectedResource.keyStatValue}
+                        {localizedSelectedResource.keyStatValue}
                       </span>
                     </div>
-                    {selectedResource.chartData.map((row) => (
+                    {localizedSelectedResource.chartData.map((row) => (
                       <div key={row.label} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-[#181c1e] dark:text-[#e2e8f0]">{row.label}</span>
@@ -730,22 +831,28 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
 
                 <div className="grid grid-cols-2 gap-4 bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-4 text-xs">
                   <div>
-                    <div className="text-[#43474d] dark:text-[#a8bdd6]">الفئة المستهدفة</div>
+                    <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                      {language === 'en' ? 'Target Audience' : 'الفئة المستهدفة'}
+                    </div>
                     <div className="font-bold text-[#001428] dark:text-white mt-1">
-                      {selectedResource.targetAudience}
+                      {localizedSelectedResource.targetAudience}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[#43474d] dark:text-[#a8bdd6]">التغطية والمزايا</div>
+                    <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                      {language === 'en' ? 'Coverage & Benefits' : 'التغطية والمزايا'}
+                    </div>
                     <div className="font-bold text-[#006a61] dark:text-[#5eead4] mt-1 tabular-nums">
-                      {selectedResource.coverageOrCost}
+                      {localizedSelectedResource.coverageOrCost}
                     </div>
                   </div>
-                  {selectedResource.eligibilitySummary && (
+                  {localizedSelectedResource.eligibilitySummary && (
                     <div className="col-span-2 pt-2 border-t border-[#dce4ee] dark:border-[#1e3550]">
-                      <div className="text-[#43474d] dark:text-[#a8bdd6]">شروط الأهلية والقبول</div>
+                      <div className="text-[#43474d] dark:text-[#a8bdd6]">
+                        {language === 'en' ? 'Eligibility & Admission Terms' : 'شروط الأهلية والقبول'}
+                      </div>
                       <div className="font-semibold text-[#001428] dark:text-white mt-0.5">
-                        {selectedResource.eligibilitySummary}
+                        {localizedSelectedResource.eligibilitySummary}
                       </div>
                     </div>
                   )}
@@ -753,10 +860,10 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
 
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]">
-                    المزايا والاستنتاجات الرئيسية:
+                    {language === 'en' ? 'Key Highlights & Takeaways:' : 'المزايا والاستنتاجات الرئيسية:'}
                   </div>
                   <ul className="space-y-2 text-sm text-[#181c1e] dark:text-[#e2e8f0]">
-                    {selectedResource.highlights.map((h) => (
+                    {localizedSelectedResource.highlights.map((h) => (
                       <li key={h} className="flex items-start gap-2">
                         <Check className="w-4 h-4 text-[#0d9488] dark:text-[#2dd4bf] shrink-0 mt-1" />
                         <span>{h}</span>
@@ -776,14 +883,14 @@ export const ResourcesView: React.FC<ResourcesViewProps> = ({
                 }}
                 className="px-5 py-2.5 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold"
               >
-                إضافة لخطة التطوير (IDP)
+                {language === 'en' ? 'Add to Development Plan (IDP)' : 'إضافة لخطة التطوير (IDP)'}
               </button>
               <button
                 type="button"
                 onClick={() => setSelectedResource(null)}
                 className="px-4 py-2.5 rounded-xl border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
               >
-                إغلاق
+                {language === 'en' ? 'Close' : 'إغلاق'}
               </button>
             </div>
           </div>

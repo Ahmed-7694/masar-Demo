@@ -4,7 +4,6 @@ export type AppLanguage = 'ar' | 'en';
 export type AppTheme = 'light' | 'dark';
 
 export const SECONDARY_PORTAL_VIEWS: AppView[] = [
-  'resources',
   'parents',
   'counselors',
   'partners',

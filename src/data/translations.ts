@@ -138,7 +138,7 @@ export const TRANSLATIONS: Record<AppLanguage, ShellTranslations> = {
   ar: {
     brand: 'مسار المهني',
     brandTagline: 'المنظومة الوطنية للتوجيه والإرشاد المهني',
-    morePortals: 'المزيد والبوابات',
+    morePortals: 'بوابات الأدوار',
     dashboardCta: 'لوحة المستفيد',
     dashboardMobileCta: 'لوحة المستفيد الشخصية',
     languageSwitchLabel: 'EN',
@@ -329,7 +329,7 @@ export const TRANSLATIONS: Record<AppLanguage, ShellTranslations> = {
   en: {
     brand: 'Masar Career',
     brandTagline: 'National Career Guidance & Training Platform',
-    morePortals: 'More Portals',
+    morePortals: 'Role Portals',
     dashboardCta: 'Beneficiary Hub',
     dashboardMobileCta: 'Personal Beneficiary Hub',
     languageSwitchLabel: 'عربي',
@@ -341,7 +341,7 @@ export const TRANSLATIONS: Record<AppLanguage, ShellTranslations> = {
     nav: {
       landing: 'Home',
       careers: 'Career Directory',
-      assessments: 'RIASEC Simulator',
+      assessments: 'Assessments',
       training: 'Training',
       resources: 'Knowledge Hub',
       parents: 'Parents Portal',

@@ -107,44 +107,91 @@ export function calculateCareerMatch(career: Career, scores: RiasecScores): numb
   return Math.max(52, Math.min(98, Math.round(raw + demandBonus)));
 }
 
+import { getLocalizedProgram, getLocalizedResource } from '../data/enCatalog';
+import { AppLanguage } from './preferences';
+
 /**
  * Evaluates beneficiary eligibility for national training support and matches programs.
  */
 export function evaluateTrainingEligibility(
   input: EligibilityInput,
   programs: TrainingProgram[],
+  language: AppLanguage = 'ar',
 ): EligibilityResult {
   let supportCoveragePercent = 75;
-  let tierLabel = 'دعم جزئي لتطوير المهارات';
+  let tierLabel =
+    language === 'en'
+      ? 'Partial Skills Development Subsidy'
+      : 'دعم جزئي لتطوير المهارات';
   const notes: string[] = [];
 
   if (input.status === 'عسكري متقاعد / منسرح') {
     supportCoveragePercent = 100;
-    tierLabel = 'أولوية التوطين والتحول المهني (تغطية 100%)';
-    notes.push('مؤهل لمسارات معادلة الخبرات العسكرية والتأهيل التخصصي الممول بالكامل.');
+    tierLabel =
+      language === 'en'
+        ? 'Priority Localization & Civilian Transition (100% Coverage)'
+        : 'أولوية التوطين والتحول المهني (تغطية 100%)';
+    notes.push(
+      language === 'en'
+        ? 'Eligible for full-funding military equivalency and specialized transition tracks.'
+        : 'مؤهل لمسارات معادلة الخبرات العسكرية والتأهيل التخصصي الممول بالكامل.',
+    );
   } else if (input.status === 'باحث عن عمل') {
     supportCoveragePercent = 100;
-    tierLabel = 'دعم كامل للباحثين عن عمل (تغطية 100%)';
-    notes.push('يشمل الدعم مكافأة تدريب شهرية للبرامج الحضورية والمدمجة المعتمدة.');
+    tierLabel =
+      language === 'en'
+        ? 'Full Job-Seeker Training Grant (100% Coverage)'
+        : 'دعم كامل للباحثين عن عمل (تغطية 100%)';
+    notes.push(
+      language === 'en'
+        ? 'Includes a monthly training stipend for accredited in-person and hybrid cohorts.'
+        : 'يشمل الدعم مكافأة تدريب شهرية للبرامج الحضورية والمدمجة المعتمدة.',
+    );
   } else if (input.status === 'طالب') {
     supportCoveragePercent = 90;
-    tierLabel = 'منحة تأهيل مساند للطلاب (تغطية 90%)';
-    notes.push('متاح الالتحاق بالمعسكرات المسائية والشهادات الاحترافية المرنة.');
+    tierLabel =
+      language === 'en'
+        ? 'Student Career-Readiness Grant (90% Coverage)'
+        : 'منحة تأهيل مساند للطلاب (تغطية 90%)';
+    notes.push(
+      language === 'en'
+        ? 'Eligible for evening bootcamps and flexible professional credentials.'
+        : 'متاح الالتحاق بالمعسكرات المسائية والشهادات الاحترافية المرنة.',
+    );
   } else {
     supportCoveragePercent = input.yearsExperience >= 5 ? 80 : 85;
-    tierLabel = 'مسار رفع الكفاءة للموظفين';
-    notes.push('برامج مرنة عن بُعد متوافقة مع ساعات العمل الرسمية.');
+    tierLabel =
+      language === 'en' ? 'Working Professional Upskilling Track' : 'مسار رفع الكفاءة للموظفين';
+    notes.push(
+      language === 'en'
+        ? 'Flexible online programs designed around standard full-time work schedules.'
+        : 'برامج مرنة عن بُعد متوافقة مع ساعات العمل الرسمية.',
+    );
   }
 
   if (input.education === 'بكالوريوس' || input.education === 'ماجستير') {
-    notes.push('المؤهل الأكاديمي يتيح القبول المباشر في المسارات المتقدمة والدبلومات التنفيذية.');
+    notes.push(
+      language === 'en'
+        ? 'Academic degree grants direct entry into advanced bootcamps and executive diplomas.'
+        : 'المؤهل الأكاديمي يتيح القبول المباشر في المسارات المتقدمة والدبلومات التنفيذية.',
+    );
   } else {
-    notes.push('تتوفر مسارات تأسيسية وتطبيقية مؤهلة للشهادات المهنية المطلوبة.');
+    notes.push(
+      language === 'en'
+        ? 'Foundational and applied pathways available toward high-demand industry credentials.'
+        : 'تتوفر مسارات تأسيسية وتطبيقية مؤهلة للشهادات المهنية المطلوبة.',
+    );
   }
 
   const matched = programs.filter((p) => {
+    const loc = getLocalizedProgram(p, language);
     if (input.status === 'عسكري متقاعد / منسرح' && p.category === 'تأهيل العسكريين') return true;
-    if (input.preferredSector !== 'الكل' && p.title.includes(input.preferredSector)) return true;
+    if (
+      input.preferredSector !== 'الكل' &&
+      (p.title.includes(input.preferredSector) || loc.title.includes(input.preferredSector))
+    ) {
+      return true;
+    }
     if (input.education === 'ثانوية' && p.minQualification === 'بكالوريوس') return false;
     return true;
   });
@@ -181,12 +228,14 @@ export function filterKnowledgeResources(
   items: KnowledgeResourceItem[],
   tab: KnowledgeResourceTab,
   query: string,
+  language: AppLanguage = 'ar',
 ): KnowledgeResourceItem[] {
   const q = query.trim().toLowerCase();
   return items.filter((item) => {
     if (item.tab !== tab) return false;
     if (!q) return true;
-    const haystack = `${item.title} ${item.provider} ${item.badge} ${item.summary} ${item.highlights.join(' ')}`.toLowerCase();
+    const loc = getLocalizedResource(item, language);
+    const haystack = `${item.title} ${item.provider} ${item.badge} ${item.summary} ${item.highlights.join(' ')} ${loc.title} ${loc.provider} ${loc.badge} ${loc.summary} ${loc.highlights.join(' ')}`.toLowerCase();
     return haystack.includes(q);
   });
 }

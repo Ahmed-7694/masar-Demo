@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { CAREERS_DATA, RIASEC_QUESTIONS } from '../../data/mockData';
+import { getLocalizedCareer, getLocalizedRiasecQuestion } from '../../data/enCatalog';
 import { usePreferences } from '../../context/PreferencesContext';
 import { AppView, RiasecKey, RiasecScores } from '../../types/platform';
 import {
@@ -106,15 +107,18 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({
   // Unified current questions + answers map for whichever scale is active
   const currentQuestions = useMemo(() => {
     if (activeScaleId === 'riasec') {
-      return RIASEC_QUESTIONS.map((q) => ({
-        id: q.id,
-        axisLabel:
-          language === 'en'
-            ? `${RIASEC_LABELS[q.dimension].en} (${q.dimension})`
-            : `${RIASEC_LABELS[q.dimension].ar} (${q.dimension})`,
-        contextHint: q.contextHint,
-        prompt: q.prompt,
-      }));
+      return RIASEC_QUESTIONS.map((q) => {
+        const locQ = getLocalizedRiasecQuestion(q, language);
+        return {
+          id: q.id,
+          axisLabel:
+            language === 'en'
+              ? `${RIASEC_LABELS[q.dimension].en} (${q.dimension})`
+              : `${RIASEC_LABELS[q.dimension].ar} (${q.dimension})`,
+          contextHint: locQ.contextHint,
+          prompt: locQ.prompt,
+        };
+      });
     }
     return NON_RIASEC_QUESTIONS[activeScaleId].map((q) => ({
       id: q.id,
@@ -721,22 +725,25 @@ export const AssessmentsView: React.FC<AssessmentsViewProps> = ({
                     </div>
 
                     <div className="divide-y divide-[#ebeef1] dark:divide-[#1e3550]">
-                      {rankedCareers.slice(0, 3).map(({ career, match }) => (
-                        <div
-                          key={career.id}
-                          className="py-3 flex items-center justify-between gap-3"
-                        >
-                          <div>
-                            <div className="text-sm font-bold text-[#001428] dark:text-white">
-                              {career.title}
+                      {rankedCareers.slice(0, 3).map(({ career, match }) => {
+                        const locCareer = getLocalizedCareer(career, language);
+                        return (
+                          <div
+                            key={career.id}
+                            className="py-3 flex items-center justify-between gap-3"
+                          >
+                            <div>
+                              <div className="text-sm font-bold text-[#001428] dark:text-white">
+                                {locCareer.title}
+                              </div>
+                              <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                                {locCareer.sector} · {career.riasecCode}
+                              </div>
                             </div>
-                            <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                              {career.sector} · {career.riasecCode}
-                            </div>
+                            <AffinityRing percentage={match} size={48} label="" />
                           </div>
-                          <AffinityRing percentage={match} size={48} label="" />
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 </>

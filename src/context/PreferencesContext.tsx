@@ -41,6 +41,10 @@ export const PreferencesProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const root = document.documentElement;
     root.lang = language;
     root.dir = direction;
+    document.title =
+      language === 'ar'
+        ? 'مسار المهني | المنظومة الوطنية للتوجيه والإرشاد المهني'
+        : 'Masar Career | National Career Guidance & Training Platform';
     try {
       window.localStorage.setItem(LANG_STORAGE_KEY, language);
     } catch {

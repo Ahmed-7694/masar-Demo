@@ -1,4 +1,5 @@
 import { AppView, Career, RiasecKey, RiasecQuestion, RiasecScores } from '../types/platform';
+import { getLocalizedCareer } from '../data/enCatalog';
 import { AppLanguage } from './preferences';
 import { calculateCareerMatch, getHollandCode, RIASEC_LABELS } from './riasec';
 
@@ -566,17 +567,20 @@ export function evaluateScaleResult(
           ? `تُظهر إجاباتك تركيزاً قيادياً وتحليلياً في محاور (${code})، ما يفتح مسارات قوية في التقنية والعمليات الحديثة.`
           : `Your responses highlight strong ${code} inclinations aligned with high-demand technology and operations pathways.`,
       strengthHighlights: highlights,
-      recommendedTracks: ranked.map(({ career, match }) => ({
-        title: career.title,
-        trackType:
-          language === 'ar' ? `مسار مهني · ${career.sector}` : `Career Track · ${career.sector}`,
-        alignmentPercent: match,
-        detailNote:
-          language === 'ar'
-            ? `متوسط الراتب ${career.salaryMin.toLocaleString('en-US')} - ${career.salaryMax.toLocaleString('en-US')} ر.س`
-            : `Est. salary ${career.salaryMin.toLocaleString('en-US')} - ${career.salaryMax.toLocaleString('en-US')} SAR`,
-        targetView: 'careers',
-      })),
+      recommendedTracks: ranked.map(({ career, match }) => {
+        const loc = getLocalizedCareer(career, language);
+        return {
+          title: loc.title,
+          trackType:
+            language === 'ar' ? `مسار مهني · ${loc.sector}` : `Career Track · ${loc.sector}`,
+          alignmentPercent: match,
+          detailNote:
+            language === 'ar'
+              ? `متوسط الراتب ${career.salaryMin.toLocaleString('en-US')} - ${career.salaryMax.toLocaleString('en-US')} ر.س`
+              : `Est. salary ${career.salaryMin.toLocaleString('en-US')} - ${career.salaryMax.toLocaleString('en-US')} SAR`,
+          targetView: 'careers',
+        };
+      }),
       counselorBrief:
         language === 'ar'
           ? `نتيجة مقياس هولاند (${code}) بنسبة توافق ${avgTop}% — يوصى بمراجعة التخصصات المرتبطة وربطها ببرنامج تأهيل.`

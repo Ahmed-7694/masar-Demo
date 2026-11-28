@@ -25,6 +25,13 @@ import {
   createCounselorRecommendation,
   filterBeneficiaryCases,
 } from '../../utils/portals';
+import {
+  getLocalizedBeneficiaryCase,
+  getLocalizedCounselor,
+  getLocalizedRecommendation,
+  getLocalizedSession,
+  translateTerm,
+} from '../../data/enCatalog';
 import { RolePortalSwitcher } from '../RolePortalSwitcher';
 
 interface CounselorsViewProps {
@@ -73,6 +80,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
   onNavigate,
 }) => {
   const { t, language } = usePreferences();
+  const isEn = language === 'en';
   const [workspaceTab, setWorkspaceTab] = useState<'workspace' | 'directory'>('workspace');
 
   // Workspace: Beneficiary Cases Filter & Selection
@@ -84,9 +92,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
   // Workspace: Counselor Recommendation Form
   const [recCounselorName, setRecCounselorName] = useState(COUNSELORS_DATA[0].name);
-  const [recTargetTrack, setRecTargetTrack] = useState(
-    beneficiaryCases[1]?.targetTrack ?? 'إدارة عمليات سلاسل الإمداد والأمن الصناعي',
-  );
+  const [recTargetTrackOverride, setRecTargetTrackOverride] = useState<string | null>(null);
   const [recPriority, setRecPriority] = useState<RecommendationPriority>('قياسي');
   const [recNote, setRecNote] = useState('');
   const [recAddToIdp, setRecAddToIdp] = useState(true);
@@ -114,11 +120,11 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
   const [bookingSuccess, setBookingSuccess] = useState<string | null>(null);
 
   const filteredCases = useMemo(
-    () => filterBeneficiaryCases(beneficiaryCases, stageFilter, caseQuery),
-    [beneficiaryCases, stageFilter, caseQuery],
+    () => filterBeneficiaryCases(beneficiaryCases, stageFilter, caseQuery, language),
+    [beneficiaryCases, stageFilter, caseQuery, language],
   );
 
-  const selectedBeneficiary = useMemo(
+  const selectedBeneficiaryRaw = useMemo(
     () =>
       beneficiaryCases.find((b) => b.id === selectedBeneficiaryId) ??
       filteredCases[0] ??
@@ -126,37 +132,53 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
     [beneficiaryCases, filteredCases, selectedBeneficiaryId],
   );
 
+  const selectedBeneficiary = selectedBeneficiaryRaw
+    ? getLocalizedBeneficiaryCase(selectedBeneficiaryRaw, language)
+    : undefined;
+
+  const recTargetTrack = recTargetTrackOverride ?? (selectedBeneficiary?.targetTrack ?? '');
+
   const filteredCounselors = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return COUNSELORS_DATA.filter((c) => {
       if (selectedSpecialty !== 'الكل' && c.specialty !== selectedSpecialty) return false;
       if (availabilityFilter !== 'الكل' && c.availability !== availabilityFilter) return false;
       if (q) {
-        const hay = `${c.name} ${c.title} ${c.specialty} ${c.bio}`.toLowerCase();
+        const loc = getLocalizedCounselor(c, language);
+        const hay =
+          `${c.name} ${c.title} ${c.specialty} ${c.bio} ${loc.name} ${loc.title} ${loc.specialty} ${loc.bio}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [selectedSpecialty, availabilityFilter, searchQuery]);
+  }, [selectedSpecialty, availabilityFilter, searchQuery, language]);
 
   const handleSelectCase = (item: BeneficiaryCase) => {
     setSelectedBeneficiaryId(item.id);
-    setRecTargetTrack(item.targetTrack);
+    setRecTargetTrackOverride(null);
     setRecError(null);
   };
 
   const handleSubmitRecommendation = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBeneficiary) return;
-    const result = createCounselorRecommendation({
-      beneficiaryId: selectedBeneficiary.id,
-      beneficiaryName: selectedBeneficiary.name,
-      counselorName: recCounselorName,
-      targetTrack: recTargetTrack,
-      note: recNote,
-      priority: recPriority,
-      addedToIdp: recAddToIdp,
-    });
+    const counselorDisplayName =
+      getLocalizedCounselor(
+        COUNSELORS_DATA.find((c) => c.name === recCounselorName) ?? COUNSELORS_DATA[0],
+        language,
+      ).name;
+    const result = createCounselorRecommendation(
+      {
+        beneficiaryId: selectedBeneficiary.id,
+        beneficiaryName: selectedBeneficiary.name,
+        counselorName: counselorDisplayName,
+        targetTrack: recTargetTrack,
+        note: recNote,
+        priority: recPriority,
+        addedToIdp: recAddToIdp,
+      },
+      language,
+    );
 
     if (result.ok === false) {
       setRecError(result.error);
@@ -168,7 +190,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
     setRecError(null);
     setRecNote('');
     setRecSuccess(
-      language === 'en'
+      isEn
         ? `Recommendation sent to ${selectedBeneficiary.name} and synced live to the Beneficiary Portal.`
         : `تم إرسال التوصية إلى ${selectedBeneficiary.name} وظهرت مباشرة في بوابة المستفيد.`,
     );
@@ -177,25 +199,29 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
   const handleQuickSchedule = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBeneficiary) return;
-    const counselorObj =
+    const counselorRaw =
       COUNSELORS_DATA.find((c) => c.name === recCounselorName) ?? COUNSELORS_DATA[0];
-    const [datePart, ...timeParts] = quickSlot.split(' ');
+    const counselorLoc = getLocalizedCounselor(counselorRaw, language);
+    const localizedSlot = translateTerm(quickSlot, language);
+    const [datePart, ...timeParts] = localizedSlot.split(' ');
     onBookSession({
-      counselorId: counselorObj.id,
-      counselorName: counselorObj.name,
-      counselorTitle: counselorObj.title,
-      dateLabel: datePart || 'غداً',
-      timeSlot: timeParts.join(' ') || '04:00 م',
+      counselorId: counselorRaw.id,
+      counselorName: counselorLoc.name,
+      counselorTitle: counselorLoc.title,
+      dateLabel: datePart || (isEn ? 'Tomorrow' : 'غداً'),
+      timeSlot: timeParts.join(' ') || (isEn ? '04:00 PM' : '04:00 م'),
       sessionType: quickSessionType,
       topic:
         quickTopic.trim() ||
-        `متابعة حالة المستفيد ${selectedBeneficiary.name} (${selectedBeneficiary.hollandCode})`,
+        (isEn
+          ? `Follow-up review for ${selectedBeneficiary.name} (${selectedBeneficiary.hollandCode})`
+          : `متابعة حالة المستفيد ${selectedBeneficiary.name} (${selectedBeneficiary.hollandCode})`),
     });
     setQuickTopic('');
     setSessionFeedback(
-      language === 'en'
-        ? `Scheduled a follow-up session with ${counselorObj.name} (${quickSlot}).`
-        : `تمت جدولة جلسة متابعة جديدة مع ${counselorObj.name} (${quickSlot}).`,
+      isEn
+        ? `Scheduled a follow-up session with ${counselorLoc.name} (${localizedSlot}).`
+        : `تمت جدولة جلسة متابعة جديدة مع ${counselorLoc.name} (${localizedSlot}).`,
     );
   };
 
@@ -206,24 +232,32 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
     setTopic(
       latestShared
         ? `${latestShared.scaleTitle} (${latestShared.scoreCode})`
-        : 'مراجعة خطة التطوير المهني واختيار التخصص أو الشهادة الأنسب',
+        : isEn
+          ? 'Review Individual Development Plan and select best-fit specialization or credential'
+          : 'مراجعة خطة التطوير المهني واختيار التخصص أو الشهادة الأنسب',
     );
   };
 
   const handleConfirmBooking = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bookingCounselor || !selectedSlot) return;
-    const [datePart, ...timeParts] = selectedSlot.split(' ');
+    const locCounselor = getLocalizedCounselor(bookingCounselor, language);
+    const locSlot = translateTerm(selectedSlot, language);
+    const [datePart, ...timeParts] = locSlot.split(' ');
     onBookSession({
       counselorId: bookingCounselor.id,
-      counselorName: bookingCounselor.name,
-      counselorTitle: bookingCounselor.title,
+      counselorName: locCounselor.name,
+      counselorTitle: locCounselor.title,
       dateLabel: datePart,
       timeSlot: timeParts.join(' '),
       sessionType,
-      topic: topic.trim() || 'استشارة مهنية فردية',
+      topic: topic.trim() || (isEn ? 'Individual career consultation' : 'استشارة مهنية فردية'),
     });
-    setBookingSuccess(`تم تأكيد حجز جلستك مع ${bookingCounselor.name} (${selectedSlot}) بنجاح.`);
+    setBookingSuccess(
+      isEn
+        ? `Your session with ${locCounselor.name} (${locSlot}) is confirmed.`
+        : `تم تأكيد حجز جلستك مع ${locCounselor.name} (${locSlot}) بنجاح.`,
+    );
     setBookingCounselor(null);
   };
 
@@ -293,9 +327,9 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
         >
           <div className="space-y-1">
             <div className="text-xs font-bold text-[#006a61] dark:text-[#5eead4]">
-              {language === 'en'
-                ? 'New Assessment Shared from Step 3 Simulator'
-                : 'نتيجة مقياس جديدة مرفقة للمراجعة من المحاكي (الخطوة 3)'}
+              {isEn
+                ? 'New Assessment Shared from Assessments Simulator'
+                : 'نتيجة مقياس جديدة مرفقة للمراجعة من المحاكي'}
             </div>
             <div className="text-sm font-bold text-[#001428] dark:text-white">
               {sharedAssessments[0].scaleTitle} ·{' '}
@@ -312,7 +346,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
             onClick={() => onNavigate('assessments')}
             className="px-4 py-2 rounded-lg border border-[#0d9488]/40 text-xs font-bold text-[#006a61] dark:text-[#5eead4] hover:bg-[#0d9488]/10 shrink-0"
           >
-            {language === 'en' ? 'Review Scale Report' : 'مراجعة التقرير'}
+            {isEn ? 'Review Scale Report' : 'مراجعة التقرير'}
           </button>
         </div>
       )}
@@ -333,7 +367,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
               onClick={() => onNavigate('dashboard')}
               className="px-4 py-1.5 rounded-lg bg-[#006a61] text-white text-xs font-bold hover:bg-[#005049] whitespace-nowrap"
             >
-              {language === 'en' ? 'Verify in Beneficiary Portal' : 'معاينة في بوابة المستفيد'}
+              {isEn ? 'Verify in Beneficiary Portal' : 'معاينة في بوابة المستفيد'}
             </button>
             <button
               type="button"
@@ -342,7 +376,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                 setSessionFeedback(null);
                 setBookingSuccess(null);
               }}
-              aria-label="إغلاق الرسالة"
+              aria-label={isEn ? 'Dismiss notice' : 'إغلاق الرسالة'}
               className="text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
             >
               <X className="w-4 h-4" />
@@ -434,7 +468,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
                   <div className="relative">
                     <label htmlFor="beneficiary-case-search" className="sr-only">
-                      بحث في ملفات المستفيدين
+                      {isEn ? 'Search beneficiary cases' : 'بحث في ملفات المستفيدين'}
                     </label>
                     <input
                       id="beneficiary-case-search"
@@ -442,7 +476,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       value={caseQuery}
                       onChange={(e) => setCaseQuery(e.target.value)}
                       placeholder={
-                        language === 'en'
+                        isEn
                           ? 'Search beneficiary name, Holland code, or target track...'
                           : 'ابحث باسم المستفيد، رمز هولاند، أو المسار المستهدف...'
                       }
@@ -454,11 +488,14 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
                 {filteredCases.length === 0 ? (
                   <p className="text-sm text-[#43474d] dark:text-[#a8bdd6] py-4 text-center">
-                    لا توجد ملفات مطابقة لمعايير البحث الحالية.
+                    {isEn
+                      ? 'No beneficiary cases match your current search.'
+                      : 'لا توجد ملفات مطابقة لمعايير البحث الحالية.'}
                   </p>
                 ) : (
                   <div className="space-y-3">
-                    {filteredCases.map((item) => {
+                    {filteredCases.map((rawItem) => {
+                      const item = getLocalizedBeneficiaryCase(rawItem, language);
                       const isSelected = selectedBeneficiary?.id === item.id;
                       return (
                         <article
@@ -472,7 +509,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                             <div className="space-y-1">
                               <div className="text-xs font-semibold text-[#006a61] dark:text-[#5eead4]">
-                                {language === 'en' ? item.stageLabelEn : item.stageLabel} ·{' '}
+                                {item.stageLabel} ·{' '}
                                 <span dir="ltr" className="tabular-nums font-bold">
                                   {item.hollandCode}
                                 </span>{' '}
@@ -488,11 +525,13 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
                             <div className="flex items-center gap-3 shrink-0">
                               <span className="text-sm font-bold text-[#b45309] dark:text-[#ffb77d] tabular-nums">
-                                جاهزية {item.readinessScore}%
+                                {isEn
+                                  ? `Readiness ${item.readinessScore}%`
+                                  : `جاهزية ${item.readinessScore}%`}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => handleSelectCase(item)}
+                                onClick={() => handleSelectCase(rawItem)}
                                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                                   isSelected
                                     ? 'bg-[#0f2942] dark:bg-[#0d9488] text-white'
@@ -500,10 +539,10 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                                 }`}
                               >
                                 {isSelected
-                                  ? language === 'en'
+                                  ? isEn
                                     ? 'Selected'
                                     : 'مُختار للتوصية'
-                                  : language === 'en'
+                                  : isEn
                                     ? 'Select Case'
                                     : 'تحديد الحالة'}
                               </button>
@@ -526,13 +565,13 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                   <div className="flex items-center gap-2">
                     <Calendar className="w-5 h-5 text-[#d97706] dark:text-[#ffb77d]" />
                     <h2 className="text-lg font-bold text-[#001428] dark:text-white">
-                      {language === 'en'
+                      {isEn
                         ? 'Session Scheduling & Status Controls'
                         : 'إدارة الجلسات وجدولة المتابعة'}
                     </h2>
                   </div>
                   <span className="text-xs font-semibold text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
-                    {sessions.length} جلسات
+                    {isEn ? `${sessions.length} Sessions` : `${sessions.length} جلسات`}
                   </span>
                 </div>
 
@@ -542,92 +581,109 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                   className="bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee] dark:border-[#1e3550] rounded-xl p-4 space-y-3"
                 >
                   <div className="text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]">
-                    {language === 'en'
+                    {isEn
                       ? `Quick Schedule for: ${selectedBeneficiary?.name ?? ''}`
                       : `جدولة جلسة متابعة سريعة لـ: ${selectedBeneficiary?.name ?? ''}`}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <select
-                      aria-label="الموعد المقترح للجلسة"
+                      aria-label={isEn ? 'Suggested session slot' : 'الموعد المقترح للجلسة'}
                       value={quickSlot}
                       onChange={(e) => setQuickSlot(e.target.value)}
                       className="h-10 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-white dark:bg-[#10243b] text-xs font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                     >
-                      <option value="اليوم 06:30 م">اليوم 06:30 م</option>
-                      <option value="غداً 04:00 م">غداً 04:00 م</option>
-                      <option value="الأحد 11:00 ص">الأحد 11:00 ص</option>
-                      <option value="الإثنين 05:15 م">الإثنين 05:15 م</option>
+                      <option value="اليوم 06:30 م">{translateTerm('اليوم 06:30 م', language)}</option>
+                      <option value="غداً 04:00 م">{translateTerm('غداً 04:00 م', language)}</option>
+                      <option value="الأحد 11:00 ص">{translateTerm('الأحد 11:00 ص', language)}</option>
+                      <option value="الإثنين 05:15 م">
+                        {translateTerm('الإثنين 05:15 م', language)}
+                      </option>
                     </select>
                     <select
-                      aria-label="نمط الجلسة"
+                      aria-label={isEn ? 'Session delivery mode' : 'نمط الجلسة'}
                       value={quickSessionType}
                       onChange={(e) =>
                         setQuickSessionType(e.target.value as BookedSession['sessionType'])
                       }
                       className="h-10 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-white dark:bg-[#10243b] text-xs font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                     >
-                      <option value="جلسة مرئية عن بُعد">جلسة مرئية عن بُعد</option>
-                      <option value="مراجعة السيرة والمسار">مراجعة السيرة والمسار</option>
-                      <option value="استشارة حضورية">استشارة حضورية</option>
+                      <option value="جلسة مرئية عن بُعد">
+                        {translateTerm('جلسة مرئية عن بُعد', language)}
+                      </option>
+                      <option value="مراجعة السيرة والمسار">
+                        {translateTerm('مراجعة السيرة والمسار', language)}
+                      </option>
+                      <option value="استشارة حضورية">
+                        {translateTerm('استشارة حضورية', language)}
+                      </option>
                     </select>
                     <button
                       type="submit"
                       className="h-10 px-4 rounded-lg bg-[#0f2942] dark:bg-[#0d9488] text-white text-xs font-bold hover:opacity-90 whitespace-nowrap"
                     >
-                      {language === 'en' ? 'Schedule Session' : 'اعتماد جدولة الجلسة'}
+                      {isEn ? 'Schedule Session' : 'اعتماد جدولة الجلسة'}
                     </button>
                   </div>
                   <input
                     type="text"
-                    aria-label="موضوع الجلسة المجدولة"
+                    aria-label={isEn ? 'Scheduled session topic' : 'موضوع الجلسة المجدولة'}
                     value={quickTopic}
                     onChange={(e) => setQuickTopic(e.target.value)}
-                    placeholder="محور الجلسة (اختياري: مثال مراجعة خطة التحول المهني)..."
+                    placeholder={
+                      isEn
+                        ? 'Session focus (optional, e.g., review transition roadmap)...'
+                        : 'محور الجلسة (اختياري: مثال مراجعة خطة التحول المهني)...'
+                    }
                     className="w-full h-10 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-white dark:bg-[#10243b] text-xs text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae]"
                   />
                 </form>
 
                 {/* Active Sessions with Status Controls */}
                 <div className="divide-y divide-[#ebeef1] dark:divide-[#1e3550]">
-                  {sessions.map((ses) => (
-                    <div
-                      key={ses.id}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                    >
-                      <div className="space-y-1">
-                        <div className="text-sm font-bold text-[#001428] dark:text-white">
-                          {ses.counselorName}
+                  {sessions.map((rawSes) => {
+                    const ses = getLocalizedSession(rawSes, language);
+                    return (
+                      <div
+                        key={ses.id}
+                        className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="text-sm font-bold text-[#001428] dark:text-white">
+                            {ses.counselorName}
+                          </div>
+                          <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
+                            {ses.dateLabel} · {ses.timeSlot} · {ses.sessionType}
+                          </div>
+                          <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">{ses.topic}</div>
                         </div>
-                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] tabular-nums">
-                          {ses.dateLabel} · {ses.timeSlot} · {ses.sessionType}
-                        </div>
-                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">{ses.topic}</div>
-                      </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <label htmlFor={`status-${ses.id}`} className="sr-only">
-                          تحديث حالة الجلسة {ses.topic}
-                        </label>
-                        <select
-                          id={`status-${ses.id}`}
-                          value={ses.status}
-                          onChange={(e) =>
-                            onUpdateSessionStatus(
-                              ses.id,
-                              e.target.value as BookedSession['status'],
-                            )
-                          }
-                          className="h-9 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs font-bold text-[#0f2942] dark:text-[#e2e8f0]"
-                        >
-                          {SESSION_STATUSES.map((st) => (
-                            <option key={st} value={st}>
-                              {st}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <label htmlFor={`status-${ses.id}`} className="sr-only">
+                            {isEn
+                              ? `Update session status ${ses.topic}`
+                              : `تحديث حالة الجلسة ${ses.topic}`}
+                          </label>
+                          <select
+                            id={`status-${ses.id}`}
+                            value={rawSes.status}
+                            onChange={(e) =>
+                              onUpdateSessionStatus(
+                                ses.id,
+                                e.target.value as BookedSession['status'],
+                              )
+                            }
+                            className="h-9 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs font-bold text-[#0f2942] dark:text-[#e2e8f0]"
+                          >
+                            {SESSION_STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {translateTerm(st, language)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -639,12 +695,14 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                   <ClipboardList className="w-5 h-5 text-[#0d9488] dark:text-[#5eead4]" />
                   <div>
                     <h2 className="text-lg font-bold text-[#001428] dark:text-white">
-                      {language === 'en'
+                      {isEn
                         ? 'Send Recommendation to Beneficiary'
                         : 'إرسال توصية وملاحظة للمستفيد'}
                     </h2>
                     <p className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
-                      تظهر التوصية فور إرسالها داخل بوابة المستفيد وتُدرج في خطة التطوير عند تحديدها.
+                      {isEn
+                        ? 'Recommendations appear immediately in the Beneficiary Portal and can be added to their IDP.'
+                        : 'تظهر التوصية فور إرسالها داخل بوابة المستفيد وتُدرج في خطة التطوير عند تحديدها.'}
                     </p>
                   </div>
                 </div>
@@ -664,7 +722,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       htmlFor="rec-beneficiary"
                       className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                     >
-                      المستفيد المستهدف
+                      {isEn ? 'Target Beneficiary' : 'المستفيد المستهدف'}
                     </label>
                     <select
                       id="rec-beneficiary"
@@ -675,11 +733,14 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       }}
                       className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                     >
-                      {beneficiaryCases.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name} ({b.stageLabel} · {b.hollandCode})
-                        </option>
-                      ))}
+                      {beneficiaryCases.map((rawB) => {
+                        const b = getLocalizedBeneficiaryCase(rawB, language);
+                        return (
+                          <option key={b.id} value={b.id}>
+                            {b.name} ({b.stageLabel} · {b.hollandCode})
+                          </option>
+                        );
+                      })}
                     </select>
                   </div>
 
@@ -689,7 +750,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                         htmlFor="rec-counselor"
                         className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                       >
-                        المرشد المُرسل
+                        {isEn ? 'Issuing Counselor' : 'المرشد المُرسل'}
                       </label>
                       <select
                         id="rec-counselor"
@@ -699,7 +760,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       >
                         {COUNSELORS_DATA.map((c) => (
                           <option key={c.id} value={c.name}>
-                            {c.name}
+                            {getLocalizedCounselor(c, language).name}
                           </option>
                         ))}
                       </select>
@@ -710,7 +771,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                         htmlFor="rec-priority"
                         className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                       >
-                        مستوى الأولوية
+                        {isEn ? 'Priority Level' : 'مستوى الأولوية'}
                       </label>
                       <select
                         id="rec-priority"
@@ -718,9 +779,9 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                         onChange={(e) => setRecPriority(e.target.value as RecommendationPriority)}
                         className="w-full h-11 px-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-xs font-semibold text-[#181c1e] dark:text-[#f1f5f9]"
                       >
-                        <option value="قياسي">قياسي</option>
-                        <option value="عاجل">عاجل</option>
-                        <option value="تطويري">تطويري</option>
+                        <option value="قياسي">{translateTerm('قياسي', language)}</option>
+                        <option value="عاجل">{translateTerm('عاجل', language)}</option>
+                        <option value="تطويري">{translateTerm('تطويري', language)}</option>
                       </select>
                     </div>
                   </div>
@@ -730,14 +791,18 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       htmlFor="rec-track"
                       className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                     >
-                      المسار أو البرنامج الموصى به
+                      {isEn ? 'Recommended Pathway or Program' : 'المسار أو البرنامج الموصى به'}
                     </label>
                     <input
                       id="rec-track"
                       type="text"
                       value={recTargetTrack}
-                      onChange={(e) => setRecTargetTrack(e.target.value)}
-                      placeholder="مثال: معسكر الأمن السيبراني أو شهادة NEBOSH"
+                      onChange={(e) => setRecTargetTrackOverride(e.target.value)}
+                      placeholder={
+                        isEn
+                          ? 'e.g. Cybersecurity Bootcamp or NEBOSH IGC'
+                          : 'مثال: معسكر الأمن السيبراني أو شهادة NEBOSH'
+                      }
                       className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9]"
                     />
                   </div>
@@ -747,14 +812,18 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       htmlFor="rec-note"
                       className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
                     >
-                      نص التوصية والملاحظة الإرشادية
+                      {isEn ? 'Recommendation & Guidance Note' : 'نص التوصية والملاحظة الإرشادية'}
                     </label>
                     <textarea
                       id="rec-note"
                       rows={4}
                       value={recNote}
                       onChange={(e) => setRecNote(e.target.value)}
-                      placeholder="اكتب خطة التحرك الموصى بها أو الملاحظات التفصيلية للمستفيد..."
+                      placeholder={
+                        isEn
+                          ? 'Write actionable next steps or detailed guidance for the beneficiary...'
+                          : 'اكتب خطة التحرك الموصى بها أو الملاحظات التفصيلية للمستفيد...'
+                      }
                       className="w-full p-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae]"
                     />
                   </div>
@@ -766,7 +835,11 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                       onChange={(e) => setRecAddToIdp(e.target.checked)}
                       className="w-4 h-4 accent-[#0d9488]"
                     />
-                    <span>إدراج التوصية تلقائياً كخطوة في خطة التطوير الفردية (IDP)</span>
+                    <span>
+                      {isEn
+                        ? 'Automatically add as a milestone in Individual Development Plan (IDP)'
+                        : 'إدراج التوصية تلقائياً كخطوة في خطة التطوير الفردية (IDP)'}
+                    </span>
                   </label>
 
                   <button
@@ -774,7 +847,9 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                     className="w-full py-3 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
                   >
                     <Send className="w-4 h-4" />
-                    <span>إرسال التوصية لبوابة المستفيد</span>
+                    <span>
+                      {isEn ? 'Send Recommendation to Portal' : 'إرسال التوصية لبوابة المستفيد'}
+                    </span>
                   </button>
                 </form>
               </section>
@@ -783,29 +858,34 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
               <section className="card-elevated rounded-2xl p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-[#ebeef1] dark:border-[#1e3550] pb-3">
                   <h3 className="text-base font-bold text-[#001428] dark:text-white">
-                    سجل التوصيات الصادرة ({recommendations.length})
+                    {isEn
+                      ? `Issued Recommendations Log (${recommendations.length})`
+                      : `سجل التوصيات الصادرة (${recommendations.length})`}
                   </h3>
                 </div>
 
                 <div className="divide-y divide-[#ebeef1] dark:divide-[#1e3550]">
-                  {recommendations.slice(0, 4).map((r) => (
-                    <div key={r.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-bold text-[#001428] dark:text-white">
-                          {r.beneficiaryName}
-                        </span>
-                        <span className="text-[#006a61] dark:text-[#5eead4] font-semibold">
-                          {r.priority} · {r.createdAt}
-                        </span>
+                  {recommendations.slice(0, 4).map((rawR) => {
+                    const r = getLocalizedRecommendation(rawR, language);
+                    return (
+                      <div key={r.id} className="py-3 first:pt-0 last:pb-0 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-bold text-[#001428] dark:text-white">
+                            {r.beneficiaryName}
+                          </span>
+                          <span className="text-[#006a61] dark:text-[#5eead4] font-semibold">
+                            {r.priority} · {r.createdAt}
+                          </span>
+                        </div>
+                        <div className="text-xs font-semibold text-[#0f2942] dark:text-[#cbd5e1]">
+                          {r.targetTrack}
+                        </div>
+                        <p className="text-xs text-[#43474d] dark:text-[#a8bdd6] line-clamp-2">
+                          {r.note}
+                        </p>
                       </div>
-                      <div className="text-xs font-semibold text-[#0f2942] dark:text-[#cbd5e1]">
-                        {r.targetTrack}
-                      </div>
-                      <p className="text-xs text-[#43474d] dark:text-[#a8bdd6] line-clamp-2">
-                        {r.note}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             </div>
@@ -832,7 +912,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                         : 'bg-white dark:bg-[#0b1b2e] text-[#0f2942] dark:text-[#cbd5e1] border border-[#dce4ee] dark:border-[#1e3550] hover:border-[#0d9488]'
                     }`}
                   >
-                    {spec}
+                    {translateTerm(spec, language)}
                   </button>
                 );
               })}
@@ -841,14 +921,18 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 pt-3 border-t border-[#ebeef1] dark:border-[#1e3550]">
               <div className="md:col-span-8 relative">
                 <label htmlFor="counselor-search" className="sr-only">
-                  ابحث عن مرشد مهني
+                  {isEn ? 'Search for a career advisor' : 'ابحث عن مرشد مهني'}
                 </label>
                 <input
                   id="counselor-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="ابحث باسم المستشار، التخصص، أو مجال الخبرة..."
+                  placeholder={
+                    isEn
+                      ? 'Search by advisor name, specialty, or domain expertise...'
+                      : 'ابحث باسم المستشار، التخصص، أو مجال الخبرة...'
+                  }
                   className="w-full h-12 ps-4 pe-10 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] placeholder:text-[#64748b] dark:placeholder:text-[#7a92ae] focus:outline-none focus:border-[#0d9488]"
                 />
                 <Search className="w-4 h-4 text-[#43474d] dark:text-[#a8bdd6] absolute end-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -856,7 +940,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
               <div className="md:col-span-4">
                 <label htmlFor="availability-filter" className="sr-only">
-                  حالة التوفر
+                  {isEn ? 'Availability' : 'حالة التوفر'}
                 </label>
                 <select
                   id="availability-filter"
@@ -868,9 +952,11 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                   }
                   className="w-full h-12 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
                 >
-                  <option value="الكل">التوفر: الكل</option>
-                  <option value="متاح اليوم">متاح اليوم</option>
-                  <option value="هذا الأسبوع">متاح هذا الأسبوع</option>
+                  <option value="الكل">{isEn ? 'Availability: All' : 'التوفر: الكل'}</option>
+                  <option value="متاح اليوم">{translateTerm('متاح اليوم', language)}</option>
+                  <option value="هذا الأسبوع">
+                    {isEn ? 'Available This Week' : 'متاح هذا الأسبوع'}
+                  </option>
                 </select>
               </div>
             </div>
@@ -878,9 +964,10 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
           {/* Counselors Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredCounselors.map((counselor) => {
+            {filteredCounselors.map((rawCounselor) => {
+              const counselor = getLocalizedCounselor(rawCounselor, language);
               const initials = counselor.name
-                .replace(/^د\.\s*|^أ\.\s*|^م\.\s*|^اللواء م\.\s*/, '')
+                .replace(/^د\.\s*|^أ\.\s*|^م\.\s*|^اللواء م\.\s*|^Dr\.\s*|^Maj\. Gen\. \(Ret\.\)\s*|^Eng\.\s*/i, '')
                 .split(' ')
                 .slice(0, 2)
                 .map((w) => w[0])
@@ -923,19 +1010,25 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
                     <div className="grid grid-cols-3 gap-2 p-3.5 rounded-xl bg-[#f4f7fa] dark:bg-[#0b1b2e] border border-[#dce4ee]/80 dark:border-[#1e3550] text-center">
                       <div>
-                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">الخبرة</div>
+                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                          {isEn ? 'Experience' : 'الخبرة'}
+                        </div>
                         <div className="text-sm font-bold text-[#001428] dark:text-white tabular-nums mt-0.5">
-                          {counselor.yearsExperience} سنة
+                          {isEn ? `${counselor.yearsExperience} yrs` : `${counselor.yearsExperience} سنة`}
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">الجلسات</div>
+                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                          {isEn ? 'Sessions' : 'الجلسات'}
+                        </div>
                         <div className="text-sm font-bold text-[#001428] dark:text-white tabular-nums mt-0.5">
                           +{counselor.sessionsCompleted}
                         </div>
                       </div>
                       <div>
-                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">التقييم</div>
+                        <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
+                          {isEn ? 'Rating' : 'التقييم'}
+                        </div>
                         <div className="text-sm font-bold text-[#b45309] dark:text-[#ffb77d] tabular-nums inline-flex items-center justify-center gap-1 mt-0.5">
                           <Star className="w-3.5 h-3.5 fill-[#d97706] text-[#d97706]" />
                           <span>{counselor.rating.toFixed(1)}</span>
@@ -945,7 +1038,7 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
 
                     <div className="text-xs text-[#43474d] dark:text-[#a8bdd6]">
                       <span className="font-semibold text-[#0f2942] dark:text-[#cbd5e1]">
-                        الاعتمادات:{' '}
+                        {isEn ? 'Credentials: ' : 'الاعتمادات: '}
                       </span>
                       {counselor.credentials.join(' · ')}
                     </div>
@@ -954,14 +1047,17 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
                   <div className="pt-5 mt-5 border-t border-[#eef2f6] dark:border-[#1e3550] space-y-3">
                     <div className="text-xs text-[#43474d] dark:text-[#a8bdd6] flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-[#0d9488] dark:text-[#2dd4bf]" />
-                      <span>أقرب المواعيد: {counselor.availableSlots.slice(0, 2).join(' | ')}</span>
+                      <span>
+                        {isEn ? 'Next Slots:' : 'أقرب المواعيد:'}{' '}
+                        {counselor.availableSlots.slice(0, 2).join(' | ')}
+                      </span>
                     </div>
                     <button
                       type="button"
-                      onClick={() => openBooking(counselor)}
+                      onClick={() => openBooking(rawCounselor)}
                       className="w-full py-2.5 px-4 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold transition-colors"
                     >
-                      حجز جلسة إرشادية
+                      {isEn ? 'Book Advisory Session' : 'حجز جلسة إرشادية'}
                     </button>
                   </div>
                 </article>
@@ -972,123 +1068,136 @@ export const CounselorsView: React.FC<CounselorsViewProps> = ({
       )}
 
       {/* Booking Modal */}
-      {bookingCounselor && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="book-counselor-title"
-          className="fixed inset-0 z-50 bg-[#001428]/55 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl max-w-lg w-full p-6 md:p-8 space-y-5">
-            <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
-              <div>
-                <div className="text-xs font-semibold text-[#0d9488] dark:text-[#5eead4]">
-                  حجز موعد استشارة · {bookingCounselor.specialty}
+      {bookingCounselor && (() => {
+        const locBookCounselor = getLocalizedCounselor(bookingCounselor, language);
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="book-counselor-title"
+            className="fixed inset-0 z-50 bg-[#001428]/55 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div className="bg-white dark:bg-[#10243b] border border-[#dce4ee] dark:border-[#1e3550] rounded-2xl max-w-lg w-full p-6 md:p-8 space-y-5">
+              <div className="flex items-start justify-between gap-4 border-b border-[#ebeef1] dark:border-[#1e3550] pb-4">
+                <div>
+                  <div className="text-xs font-semibold text-[#0d9488] dark:text-[#5eead4]">
+                    {isEn ? 'Book Consultation Slot' : 'حجز موعد استشارة'} ·{' '}
+                    {locBookCounselor.specialty}
+                  </div>
+                  <h2
+                    id="book-counselor-title"
+                    className="text-xl font-bold text-[#001428] dark:text-white mt-1"
+                  >
+                    {locBookCounselor.name}
+                  </h2>
                 </div>
-                <h2
-                  id="book-counselor-title"
-                  className="text-xl font-bold text-[#001428] dark:text-white mt-1"
-                >
-                  {bookingCounselor.name}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setBookingCounselor(null)}
-                aria-label="إغلاق نافذة الحجز"
-                className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConfirmBooking} className="space-y-4">
-              <div className="space-y-2">
-                <span className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]">
-                  اختر الموعد المتاح
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {bookingCounselor.availableSlots.map((slot) => {
-                    const isTaken = sessions.some(
-                      (s) =>
-                        s.status !== 'ملغاة' &&
-                        s.counselorId === bookingCounselor.id &&
-                        `${s.dateLabel} ${s.timeSlot}` === slot,
-                    );
-                    return (
-                      <button
-                        key={slot}
-                        type="button"
-                        disabled={isTaken}
-                        onClick={() => setSelectedSlot(slot)}
-                        className={`py-2.5 px-3 rounded-lg border text-xs font-bold transition-colors disabled:opacity-40 disabled:line-through ${
-                          selectedSlot === slot
-                            ? 'bg-[#0f2942] dark:bg-[#0d9488] border-[#0f2942] dark:border-[#0d9488] text-white'
-                            : 'bg-[#f7fafd] dark:bg-[#0b1b2e] border-[#dce4ee] dark:border-[#1e3550] text-[#181c1e] dark:text-[#e2e8f0] hover:border-[#0d9488]'
-                        }`}
-                      >
-                        {slot}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="session-type"
-                  className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                >
-                  نوع الجلسة
-                </label>
-                <select
-                  id="session-type"
-                  value={sessionType}
-                  onChange={(e) => setSessionType(e.target.value as BookedSession['sessionType'])}
-                  className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                >
-                  <option value="جلسة مرئية عن بُعد">جلسة مرئية عن بُعد</option>
-                  <option value="مراجعة السيرة والمسار">مراجعة السيرة والمسار</option>
-                  <option value="استشارة حضورية">استشارة حضورية</option>
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="session-topic"
-                  className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
-                >
-                  محور الجلسة المطلوب
-                </label>
-                <textarea
-                  id="session-topic"
-                  rows={3}
-                  required
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  className="w-full p-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setBookingCounselor(null)}
-                  className="px-4 py-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
+                  aria-label={isEn ? 'Close booking modal' : 'إغلاق نافذة الحجز'}
+                  className="p-2 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-[#43474d] dark:text-[#a8bdd6] hover:text-[#001428] dark:hover:text-white"
                 >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold"
-                >
-                  تأكيد حجز الجلسة
+                  <X className="w-4 h-4" />
                 </button>
               </div>
-            </form>
+
+              <form onSubmit={handleConfirmBooking} className="space-y-4">
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]">
+                    {isEn ? 'Select an Available Slot' : 'اختر الموعد المتاح'}
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {bookingCounselor.availableSlots.map((slot) => {
+                      const locSlot = translateTerm(slot, language);
+                      const isTaken = sessions.some(
+                        (s) =>
+                          s.status !== 'ملغاة' &&
+                          s.counselorId === bookingCounselor.id &&
+                          (`${s.dateLabel} ${s.timeSlot}` === slot ||
+                            `${translateTerm(s.dateLabel, 'en')} ${translateTerm(s.timeSlot, 'en')}` ===
+                              translateTerm(slot, 'en')),
+                      );
+                      return (
+                        <button
+                          key={slot}
+                          type="button"
+                          disabled={isTaken}
+                          onClick={() => setSelectedSlot(slot)}
+                          className={`py-2.5 px-3 rounded-lg border text-xs font-bold transition-colors disabled:opacity-40 disabled:line-through ${
+                            selectedSlot === slot
+                              ? 'bg-[#0f2942] dark:bg-[#0d9488] border-[#0f2942] dark:border-[#0d9488] text-white'
+                              : 'bg-[#f7fafd] dark:bg-[#0b1b2e] border-[#dce4ee] dark:border-[#1e3550] text-[#181c1e] dark:text-[#e2e8f0] hover:border-[#0d9488]'
+                          }`}
+                        >
+                          {locSlot}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="session-type"
+                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                  >
+                    {isEn ? 'Session Format' : 'نوع الجلسة'}
+                  </label>
+                  <select
+                    id="session-type"
+                    value={sessionType}
+                    onChange={(e) => setSessionType(e.target.value as BookedSession['sessionType'])}
+                    className="w-full h-11 px-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                  >
+                    <option value="جلسة مرئية عن بُعد">
+                      {translateTerm('جلسة مرئية عن بُعد', language)}
+                    </option>
+                    <option value="مراجعة السيرة والمسار">
+                      {translateTerm('مراجعة السيرة والمسار', language)}
+                    </option>
+                    <option value="استشارة حضورية">
+                      {translateTerm('استشارة حضورية', language)}
+                    </option>
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="session-topic"
+                    className="block text-xs font-bold text-[#0f2942] dark:text-[#cbd5e1]"
+                  >
+                    {isEn ? 'Session Topic / Objective' : 'محور الجلسة المطلوب'}
+                  </label>
+                  <textarea
+                    id="session-topic"
+                    rows={3}
+                    required
+                    value={topic}
+                    onChange={(e) => setTopic(e.target.value)}
+                    className="w-full p-3 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] bg-[#f7fafd] dark:bg-[#0b1b2e] text-sm text-[#181c1e] dark:text-[#f1f5f9] focus:outline-none focus:border-[#0d9488]"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setBookingCounselor(null)}
+                    className="px-4 py-2.5 rounded-lg border border-[#dce4ee] dark:border-[#1e3550] text-sm font-semibold text-[#43474d] dark:text-[#a8bdd6]"
+                  >
+                    {isEn ? 'Cancel' : 'إلغاء'}
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-6 py-2.5 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-bold"
+                  >
+                    {isEn ? 'Confirm Booking' : 'تأكيد حجز الجلسة'}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

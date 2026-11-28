@@ -11,6 +11,9 @@ import {
   RecommendationPriority,
 } from '../types/platform';
 
+import { getLocalizedBeneficiaryCase } from '../data/enCatalog';
+import { AppLanguage } from './preferences';
+
 export type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: string };
@@ -19,11 +22,13 @@ export function filterBeneficiaryCases(
   cases: BeneficiaryCase[],
   stageFilter: 'all' | BeneficiaryStageKey,
   query: string,
+  language: AppLanguage = 'ar',
 ): BeneficiaryCase[] {
   const normalizedQuery = query.trim().toLowerCase();
   return cases.filter((item) => {
     if (stageFilter !== 'all' && item.stageKey !== stageFilter) return false;
     if (!normalizedQuery) return true;
+    const loc = getLocalizedBeneficiaryCase(item, language);
     const haystack = [
       item.name,
       item.stageLabel,
@@ -32,6 +37,11 @@ export function filterBeneficiaryCases(
       item.hollandCode,
       item.assessmentScale,
       item.summaryNote,
+      loc.name,
+      loc.stageLabel,
+      loc.targetTrack,
+      loc.assessmentScale,
+      loc.summaryNote,
     ]
       .join(' ')
       .toLowerCase();
@@ -39,26 +49,44 @@ export function filterBeneficiaryCases(
   });
 }
 
-export function createCounselorRecommendation(input: {
-  beneficiaryId: string;
-  beneficiaryName: string;
-  counselorName: string;
-  targetTrack: string;
-  note: string;
-  priority: RecommendationPriority;
-  addedToIdp: boolean;
-  createdAt?: string;
-}): ValidationResult<CounselorRecommendation> {
+export function createCounselorRecommendation(
+  input: {
+    beneficiaryId: string;
+    beneficiaryName: string;
+    counselorName: string;
+    targetTrack: string;
+    note: string;
+    priority: RecommendationPriority;
+    addedToIdp: boolean;
+    createdAt?: string;
+  },
+  language: AppLanguage = 'ar',
+): ValidationResult<CounselorRecommendation> {
   const note = input.note.trim();
   const targetTrack = input.targetTrack.trim();
   if (!input.beneficiaryId || !input.beneficiaryName.trim()) {
-    return { ok: false, error: 'يرجى اختيار المستفيد المستهدف.' };
+    return {
+      ok: false,
+      error: language === 'en' ? 'Please select a target beneficiary.' : 'يرجى اختيار المستفيد المستهدف.',
+    };
   }
   if (!targetTrack) {
-    return { ok: false, error: 'يرجى تحديد المسار أو البرنامج الموصى به.' };
+    return {
+      ok: false,
+      error:
+        language === 'en'
+          ? 'Please specify the recommended pathway or program.'
+          : 'يرجى تحديد المسار أو البرنامج الموصى به.',
+    };
   }
   if (note.length < 5) {
-    return { ok: false, error: 'يرجى كتابة نص توصية واضح (5 أحرف على الأقل).' };
+    return {
+      ok: false,
+      error:
+        language === 'en'
+          ? 'Please enter a clear recommendation note (at least 5 characters).'
+          : 'يرجى كتابة نص توصية واضح (5 أحرف على الأقل).',
+    };
   }
 
   return {
@@ -67,11 +95,14 @@ export function createCounselorRecommendation(input: {
       id: `rec-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       beneficiaryId: input.beneficiaryId,
       beneficiaryName: input.beneficiaryName.trim(),
-      counselorName: input.counselorName.trim() || 'المرشد المهني المعتمد',
+      counselorName:
+        input.counselorName.trim() ||
+        (language === 'en' ? 'Certified Career Counselor' : 'المرشد المهني المعتمد'),
       targetTrack,
       note,
       priority: input.priority,
-      createdAt: input.createdAt ?? 'الآن · 27 نوفمبر 2026',
+      createdAt:
+        input.createdAt ?? (language === 'en' ? 'Just Now · Nov 27, 2026' : 'الآن · 27 نوفمبر 2026'),
       acknowledged: false,
       addedToIdp: input.addedToIdp,
     },
@@ -88,29 +119,44 @@ export function updateSessionStatusInList(
   );
 }
 
-export function createParentConsultationRequest(input: {
-  parentName: string;
-  contactInfo: string;
-  dependentId: string;
-  dependentName: string;
-  topic: string;
-  preferredChannel: ParentConsultationRequest['preferredChannel'];
-  preferredTime: string;
-  notes: string;
-  submittedAt?: string;
-}): ValidationResult<ParentConsultationRequest> {
+export function createParentConsultationRequest(
+  input: {
+    parentName: string;
+    contactInfo: string;
+    dependentId: string;
+    dependentName: string;
+    topic: string;
+    preferredChannel: ParentConsultationRequest['preferredChannel'];
+    preferredTime: string;
+    notes: string;
+    submittedAt?: string;
+  },
+  language: AppLanguage = 'ar',
+): ValidationResult<ParentConsultationRequest> {
   const parentName = input.parentName.trim();
   const contactInfo = input.contactInfo.trim();
   const notes = input.notes.trim();
 
   if (parentName.length < 2) {
-    return { ok: false, error: 'يرجى إدخال اسم ولي الأمر.' };
+    return {
+      ok: false,
+      error: language === 'en' ? 'Please enter the parent or guardian name.' : 'يرجى إدخال اسم ولي الأمر.',
+    };
   }
   if (contactInfo.length < 5) {
-    return { ok: false, error: 'يرجى إدخال رقم الجوال أو البريد الإلكتروني للتواصل.' };
+    return {
+      ok: false,
+      error:
+        language === 'en'
+          ? 'Please provide a valid mobile number or email address.'
+          : 'يرجى إدخال رقم الجوال أو البريد الإلكتروني للتواصل.',
+    };
   }
   if (!input.topic.trim()) {
-    return { ok: false, error: 'يرجى تحديد موضوع الاستشارة.' };
+    return {
+      ok: false,
+      error: language === 'en' ? 'Please select a consultation topic.' : 'يرجى تحديد موضوع الاستشارة.',
+    };
   }
 
   return {
@@ -123,31 +169,53 @@ export function createParentConsultationRequest(input: {
       dependentName: input.dependentName,
       topic: input.topic.trim(),
       preferredChannel: input.preferredChannel,
-      preferredTime: input.preferredTime.trim() || 'الفترة المسائية (4:00 م - 8:00 م)',
-      notes: notes || 'طلب تنسيق استشارة أسرية حول التوجيه الأكاديمي والمهني.',
+      preferredTime:
+        input.preferredTime.trim() ||
+        (language === 'en' ? 'Evening Window (4:00 PM - 8:00 PM)' : 'الفترة المسائية (4:00 م - 8:00 م)'),
+      notes:
+        notes ||
+        (language === 'en'
+          ? 'Requesting family career advisory consultation.'
+          : 'طلب تنسيق استشارة أسرية حول التوجيه الأكاديمي والمهني.'),
       status: 'تم تأكيد الموعد',
-      submittedAt: input.submittedAt ?? 'اليوم · 27 نوفمبر 2026',
+      submittedAt:
+        input.submittedAt ?? (language === 'en' ? 'Today · Nov 27, 2026' : 'اليوم · 27 نوفمبر 2026'),
     },
   };
 }
 
-export function createPartnerOpportunityRecord(input: {
-  title: string;
-  organization: string;
-  sector: string;
-  type: PartnerOpportunityType;
-  city: string;
-  salaryRange: string;
-  skillsRaw: string;
-  postedDate?: string;
-}): ValidationResult<PartnerOpportunity> {
+export function createPartnerOpportunityRecord(
+  input: {
+    title: string;
+    organization: string;
+    sector: string;
+    type: PartnerOpportunityType;
+    city: string;
+    salaryRange: string;
+    skillsRaw: string;
+    postedDate?: string;
+  },
+  language: AppLanguage = 'ar',
+): ValidationResult<PartnerOpportunity> {
   const title = input.title.trim();
   const organization = input.organization.trim();
   if (title.length < 3) {
-    return { ok: false, error: 'يرجى إدخال عنوان الفرصة أو البرنامج أو المبادرة.' };
+    return {
+      ok: false,
+      error:
+        language === 'en'
+          ? 'Please enter a title for the opportunity, training, or grant.'
+          : 'يرجى إدخال عنوان الفرصة أو البرنامج أو المبادرة.',
+    };
   }
   if (organization.length < 2) {
-    return { ok: false, error: 'يرجى إدخال اسم الجهة أو الشركة.' };
+    return {
+      ok: false,
+      error:
+        language === 'en'
+          ? 'Please enter the organization or employer name.'
+          : 'يرجى إدخال اسم الجهة أو الشركة.',
+    };
   }
 
   const skills = input.skillsRaw
@@ -168,7 +236,8 @@ export function createPartnerOpportunityRecord(input: {
       skills: skills.length > 0 ? skills : ['مهارات تخصصية معتمدة'],
       applicantsCount: 0,
       status: 'نشط',
-      postedDate: input.postedDate ?? 'اليوم · 27 نوفمبر 2026',
+      postedDate:
+        input.postedDate ?? (language === 'en' ? 'Today · Nov 27, 2026' : 'اليوم · 27 نوفمبر 2026'),
     },
   };
 }
